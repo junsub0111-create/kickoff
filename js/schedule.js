@@ -201,23 +201,46 @@
              : '<p>이후 예정된 경기도 없어요.</p>') + '</div>';
     }
 
+    // 다시 그리기 전 날짜 줄 위치를 기억해 두었다가, 그 자리에서 고른 날짜가 가운데로 부드럽게 움직이게 한다
+    var oldStrip = body().querySelector('.day-strip');
+    var oldLeft = oldStrip ? oldStrip.scrollLeft : null;
+
     body().innerHTML = picksHtml() +
       '<div class="day-strip" role="tablist" aria-label="날짜 선택">' + strip + '</div>' +
-      '<h2 class="day-title">' + longLabel(state.date) + '<small> · 경기 ' + list.length + '개' +
-      (state.onlyFav ? ' (내 팀)' : '') + '</small></h2>' + main + footHtml();
+      '<div class="day-head"><h2 class="day-title">' + longLabel(state.date) + '<small> · 경기 ' + list.length + '개' +
+      (state.onlyFav ? ' (내 팀)' : '') + '</small></h2>' +
+      '<button type="button" class="today-btn" id="go-today"' + (state.date === today ? ' hidden' : '') +
+      ' aria-label="오늘 경기 보기">오늘</button></div>' + main + footHtml();
 
     var stripEl = body().querySelector('.day-strip');
     stripEl.addEventListener('click', function (e) {
       var b = e.target.closest('[data-date]');
-      if (b) { state.date = b.dataset.date; state.focusTeam = null; render(true); }
+      if (b) moveTo(b.dataset.date);
     });
     var go = body().querySelector('[data-goto]');
-    if (go) go.addEventListener('click', function () { state.date = go.dataset.goto; render(true); });
+    if (go) go.addEventListener('click', function () { moveTo(go.dataset.goto); });
+    document.getElementById('go-today').addEventListener('click', function () { moveTo(today); });
 
-    if (scrollStrip) {
-      var act = stripEl.querySelector('.day.active');
-      if (act) stripEl.scrollLeft = act.offsetLeft - (stripEl.clientWidth - act.offsetWidth) / 2;
-    }
+    // 고른 날짜를 날짜 줄 가운데로 (처음 열 때는 바로, 날짜를 바꿀 때는 부드럽게)
+    if (oldLeft !== null) stripEl.scrollLeft = oldLeft;
+    centerActive(stripEl, oldLeft !== null && scrollStrip);
+  }
+
+  function moveTo(k) {
+    state.date = k;
+    state.focusTeam = null;
+    render(true);
+  }
+
+  function centerActive(stripEl, smooth) {
+    var act = stripEl.querySelector('.day.active');
+    if (!act) return;
+    var s = stripEl.getBoundingClientRect(), a = act.getBoundingClientRect();
+    var left = stripEl.scrollLeft + (a.left - s.left) - (s.width - a.width) / 2;
+    // 멀리 떨어진 날짜(화면 두 칸 넘게)는 바로 이동, 가까우면 부드럽게
+    if (Math.abs(left - stripEl.scrollLeft) > s.width * 2) smooth = false;
+    if (smooth && stripEl.scrollTo) stripEl.scrollTo({ left: left, behavior: 'smooth' });
+    else stripEl.scrollLeft = left;
   }
 
   // 다른 화면(선수 상세 등)에서 "이 팀의 다음 경기"로 이동할 때 쓴다.

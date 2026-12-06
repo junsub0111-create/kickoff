@@ -121,10 +121,30 @@ body {
   overflow-x: auto;
   padding: 4px 0 8px;
   margin: 0 -16px;
-  padding-left: 16px;
-  padding-right: 16px;
   scrollbar-width: thin;
 }
+/* 양 끝 빈칸: 첫 날짜·마지막 날짜도 화면 가운데까지 올 수 있게 (날짜 칸 56px, 간격 6px) */
+.day-strip::before, .day-strip::after {
+  content: '';
+  flex: 0 0 calc(50% - 34px);
+}
+/* 날짜 제목 줄: 제목 + 오른쪽 "오늘" 버튼 */
+.day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.day-head .day-title { flex: 1 1 auto; min-width: 0; }
+.today-btn {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--primary);
+  border-radius: 22px;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.today-btn[hidden] { display: none; }
 .day {
   flex: 0 0 auto;
   width: 56px;
