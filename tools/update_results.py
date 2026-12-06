@@ -54,8 +54,13 @@ def fetch_api():
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:  # 키 값이 로그에 남지 않도록 상태 코드만 보여준다
-        raise SystemExit("football-data.org 호출 실패: HTTP %d (%s)" % (e.code, e.reason))
+    except urllib.error.HTTPError as e:  # 키 값은 출력하지 않고, 상태 코드와 API가 돌려준 안내 문구만 보여준다
+        try:
+            msg = json.loads(e.read().decode("utf-8")).get("message", "")
+        except Exception:
+            msg = ""
+        hint = " → 키가 틀렸을 수 있어요. 저장소 Secrets의 FOOTBALL_DATA_KEY를 확인하세요." if e.code in (400, 401, 403) else ""
+        raise SystemExit("API 호출 실패: HTTP %d %s%s" % (e.code, msg[:200], hint))
     except urllib.error.URLError as e:
         raise SystemExit("football-data.org에 연결하지 못했어요: %s" % e.reason)
 
