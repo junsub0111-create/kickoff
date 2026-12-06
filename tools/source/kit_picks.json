@@ -1,0 +1,110 @@
+{
+ "arsenal": {
+  "home": {
+   "front": "home-01.jpg",
+   "back": "home-03.jpg"
+  },
+  "away": {
+   "front": "away-01.jpg",
+   "back": "away-03.jpg"
+  },
+  "third": {
+   "front": "third-01.jpg",
+   "back": "third-03.jpg"
+  }
+ },
+ "brentford": {
+  "home": {
+   "front": "home-04.jpg",
+   "back": "home-05.jpg"
+  },
+  "away": {
+   "front": "away-03.jpg",
+   "back": "away-04.jpg"
+  },
+  "third": {
+   "front": "third-02.jpg",
+   "back": "third-03.jpg"
+  }
+ },
+ "crystal-palace": {
+  "home": {
+   "front": "home-03.jpg"
+  },
+  "away": {
+   "front": "away-02.jpg",
+   "back": "away-03.jpg"
+  },
+  "third": {
+   "front": "third-07.jpg"
+  }
+ },
+ "everton": {
+  "home": {
+   "front": "home-02.jpg",
+   "back": "home-03.jpg"
+  },
+  "away": {
+   "front": "away-02.jpg",
+   "back": "away-03.jpg"
+  },
+  "third": {
+   "front": "third-02.jpg",
+   "back": "third-03.jpg"
+  }
+ },
+ "fulham": {
+  "home": {
+   "front": "home-01.jpg",
+   "back": "home-03.jpg"
+  },
+  "away": {
+   "front": "away-02.jpg",
+   "back": "away-04.jpg"
+  },
+  "third": {
+   "front": "third-02.jpg",
+   "back": "third-03.jpg"
+  }
+ },
+ "leeds-united": {
+  "home": {
+   "front": "home-01.jpg",
+   "back": "home-03.jpg"
+  },
+  "away": {
+   "front": "away-01.jpg",
+   "back": "away-07.jpg"
+  },
+  "third": {
+   "front": "third-04.jpg",
+   "back": "third-08.jpg"
+  }
+ },
+ "manchester-united": {
+  "home": {
+   "front": "home-01.jpg"
+  },
+  "away": {
+   "front": "away-03.jpg"
+  },
+  "third": {
+   "front": "third-06.jpg",
+   "back": "third-08.jpg"
+  }
+ },
+ "newcastle-united": {
+  "home": {
+   "front": "home-03.jpg",
+   "back": "home-10.jpg"
+  },
+  "away": {
+   "front": "away-01.jpg",
+   "back": "away-03.jpg"
+  },
+  "third": {
+   "front": "third-01.jpg",
+   "back": "third-09.jpg"
+  }
+ }
+}

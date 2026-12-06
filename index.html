@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>킥오프 캘린더</title>
+  <!-- 파일을 못 읽거나 스크립트 오류가 나면 기록해 두었다가 화면에 알려준다 (아래 진단 안내용) -->
+  <script>
+    window.__bootErrors = [];
+    window.addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && t !== window && (t.getAttribute('src') || t.getAttribute('href'))) {
+        window.__bootErrors.push('못 읽은 파일: ' + (t.getAttribute('src') || t.getAttribute('href')));
+      } else {
+        window.__bootErrors.push('스크립트 오류: ' + (e.message || '알 수 없음') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+      }
+    }, true);
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/game.css">
+  <!-- css/style.css를 불러오지 못해도 탭 화면이 한꺼번에 보이지 않게 하는 최소 규칙 -->
+  <style>.view{display:none}.view.active{display:block}</style>
+</head>
+<body>
+  <header class="app-header">
+    <h1 class="app-title">킥오프 캘린더</h1>
+    <p class="app-desc">앞으로 열리는 축구 경기 일정과 AI 승부 예측을 한눈에 봐요.</p>
+  </header>
+
+  <main class="app-main">
+    <section id="view-schedule" class="view active" aria-labelledby="tab-schedule">
+      <div class="empty" id="boot-msg"><p>일정을 불러오는 중이에요…</p></div>
+    </section>
+    <section id="view-standings" class="view" aria-labelledby="tab-standings">
+      <div class="empty"><p>순위를 계산하는 중이에요…</p></div>
+    </section>
+    <section id="view-players" class="view" aria-labelledby="tab-players">
+      <div class="empty"><p>선수 명단을 불러오는 중이에요…</p></div>
+    </section>
+    <section id="view-myteam" class="view" aria-labelledby="tab-myteam">
+      <div class="empty"><p>내 팀을 불러오는 중이에요…</p></div>
+    </section>
+    <section id="view-game" class="view" aria-labelledby="tab-game">
+      <div class="empty"><p>게임을 불러오는 중이에요…</p></div>
+    </section>
+    <p class="app-foot" id="data-updated"></p>
+    <p class="app-foot">선수단 정보는 참고용이며 실제와 다를 수 있어요.</p>
+    <p class="app-foot">유니폼 색상 정보 출처: 위키백과·위키미디어 커먼즈 (CC BY-SA 4.0)</p>
+  </main>
+
+  <nav class="tabbar" role="tablist" aria-label="메인 메뉴">
+    <button class="tab active" id="tab-schedule" role="tab" aria-selected="true" data-view="schedule">
+      <span class="tab-icon" aria-hidden="true">📅</span><span class="tab-label">일정</span>
+    </button>
+    <button class="tab" id="tab-standings" role="tab" aria-selected="false" data-view="standings">
+      <span class="tab-icon" aria-hidden="true">🏆</span><span class="tab-label">순위</span>
+    </button>
+    <button class="tab" id="tab-players" role="tab" aria-selected="false" data-view="players">
+      <span class="tab-icon" aria-hidden="true">🔍</span><span class="tab-label">선수</span>
+    </button>
+    <button class="tab" id="tab-myteam" role="tab" aria-selected="false" data-view="myteam">
+      <span class="tab-icon" aria-hidden="true">⭐</span><span class="tab-label">내 팀</span>
+    </button>
+    <button class="tab" id="tab-game" role="tab" aria-selected="false" data-view="game">
+      <span class="tab-icon" aria-hidden="true">🎮</span><span class="tab-label">게임</span>
+    </button>
+  </nav>
+
+  <script src="data/competitions.js"></script>
+  <script src="data/crests.js"></script>
+  <script src="data/meta.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/kit.js"></script>
+  <script src="js/team.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/predict.js"></script>
+  <script src="js/standings.js"></script>
+  <script src="js/players.js"></script>
+  <script src="js/myteam.js"></script>
+  <script src="js/schedule.js"></script>
+  <script src="data/game_stats.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/penalty.js"></script>
+  <!-- 3초가 지나도 일정이 그려지지 않으면(js/data 폴더를 못 읽는 경우 등) 이유를 안내한다 -->
+  <script>
+    setTimeout(function () {
+      var m = document.getElementById('boot-msg');
+      if (m) {
+        var errs = (window.__bootErrors || []).slice(0, 6).map(function (s) {
+          return '<li>' + s.replace(/[&<>]/g, '') + '</li>';
+        }).join('');
+        var where = '';
+        try { where = decodeURIComponent(location.href); } catch (e) { where = location.href; }
+        if (where.length > 90) where = where.slice(0, 90) + '…';
+        if (location.protocol !== 'file:' && location.protocol !== 'http:' && location.protocol !== 'https:') {
+          // 앱 안 미리보기처럼 HTML 글자만 복사해 여는 경우: 옆 파일(css/js/data)을 읽을 수 없다
+          m.innerHTML = '<p>이 미리보기에서는 css·js·data 파일을 읽을 수 없어요.</p>' +
+            '<p>탐색기에서 프로젝트 폴더의 <strong>index.html</strong>을 Edge나 Chrome으로 직접 열어 주세요.</p>';
+          return;
+        }
+        m.innerHTML = '<p>일정을 불러오지 못했어요.</p>' +
+          '<p>index.html만 따로 복사하지 말고, css·js·data 폴더가 함께 있는 프로젝트 폴더에서 열어 주세요. ' +
+          '(미리보기 창이 아니라 Chrome이나 Edge 같은 브라우저로 여세요.)</p>' +
+          '<p style="text-align:left;word-break:break-all;font-size:16px">진단 정보<br>열린 주소: ' +
+          where.replace(/[&<>]/g, '') + '<ul>' + (errs || '<li>읽기 오류 기록 없음</li>') + '</ul></p>';
+      }
+    }, 3000);
+  </script>
+</body>
+</html>

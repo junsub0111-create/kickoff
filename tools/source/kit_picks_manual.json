@@ -1,0 +1,7 @@
+{
+  "arsenal": {
+    "home":  { "front": "home-01.jpg",  "back": "home-03.jpg" },
+    "away":  { "front": "away-01.jpg",  "back": "away-03.jpg" },
+    "third": { "front": "third-01.jpg", "back": "third-03.jpg" }
+  }
+}

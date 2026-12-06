@@ -1,0 +1,11 @@
+.env
+*.key
+secrets*
+__pycache__/
+inputs/*
+!inputs/README.md
+# 유니폼 후보 사진·워터마크 제거 전 원본 (약 71MB, 개발용이라 저장소에 올리지 않음)
+tools/source/kit_candidates/
+tools/source/backup_before_watermark/
+# 로컬 설정
+.claude/settings.local.json
