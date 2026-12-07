@@ -314,11 +314,28 @@
       for (var i = 1; i < w.length - 1; i++) { if (/^(반|판|더|데|디|드)$/.test(w[i])) { cut = i; break; } }
       return w.slice(cut).join(' ');
     }
-    function dot(p, teamId, cls, top, left) {
+    // 선수별 사건 아이콘: 골 ⚽, 페널티 골 ⚽P, 자책골 빨간 ⚽, 도움 👟, 경고·퇴장 카드. 같은 종류가 여러 번이면 ×2
+    var EV = { g: ['골', '<i class="lu-i">⚽</i>'], pg: ['페널티 골', '<i class="lu-i">⚽<b>P</b></i>'],
+      og: ['자책골', '<i class="lu-i og">⚽</i>'], a: ['도움', '<i class="lu-i">👟</i>'],
+      y: ['경고', '<i class="lu-card y"></i>'], r: ['퇴장', '<i class="lu-card r"></i>'] };
+    function evHtml(side, no) {
+      var list = (side.ev || {})[String(no)];
+      if (!list || !list.length) return '';
+      var out = '', words = [];
+      ['g', 'pg', 'og', 'a', 'y', 'r'].forEach(function (k) {
+        var mins = list.filter(function (e) { return e[0] === k; }).map(function (e) { return e[1] + "'"; });
+        if (!mins.length) return;
+        out += EV[k][1] + (mins.length > 1 ? '<em>×' + mins.length + '</em>' : '');
+        words.push(EV[k][0] + ' ' + mins.join(', '));
+      });
+      return out ? '<span class="lu-ev" title="' + esc(words.join(' / ')) + '" aria-label="' + esc(words.join(', ')) + '">' + out + '</span>' : '';
+    }
+    function dot(p, teamId, cls, top, left, side) {
       var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
-      // 교체돼 나간 선수는 이름 아래에 "↓71'" 표시 (p[2] = 나간 분)
+      // 교체돼 나간 선수는 번호 오른쪽 위에 "↓71'" 표시 (p[2] = 나간 분), 사건 아이콘은 번호 왼쪽 위
       return '<div class="lu-p ' + cls + '" style="top:' + top + '%;left:' + left + '%">' +
         '<span class="lu-no">' + esc(String(p[0])) + '</span><span class="lu-nm">' + esc(shortOf(nm)) + '</span>' +
+        evHtml(side, p[0]) +
         (p[2] ? '<span class="lu-off" title="' + esc(p[2]) + '분에 교체돼 나감">↓' + esc(p[2]) + "'</span>" : '') + '</div>';
     }
     function half(side, teamId, isHome) {
@@ -330,7 +347,7 @@
         row.forEach(function (p, k) {
           var left = (k + 1) * 100 / (row.length + 1);
           if (!isHome) left = 100 - left;   // 마주 보는 팀은 좌우를 뒤집어 같은 쪽 측면끼리 마주 보게
-          html += dot(p, teamId, isHome ? 'home' : 'away', top, left);
+          html += dot(p, teamId, isHome ? 'home' : 'away', top, left, side);
         });
       });
       return html;
@@ -346,7 +363,7 @@
         if (typeof p[3] === 'number' && starter[p[3]]) out = esc(starter[p[3]]) + ' 대신';
         else if (p[3] && p[3].length) out = p[3].map(function (n) { return esc(starter[n] || String(n)); }).join(' 또는 ') + ' 대신';
         return '<li><span class="lu-sno">' + esc(String(p[0])) + '</span><span class="lu-sin"><span>' + esc(nm) +
-          (p[2] ? ' <small>' + esc(p[2]) + "'</small>" : '') + '</span>' +
+          (p[2] ? ' <small>' + esc(p[2]) + "'</small>" : '') + evHtml(side, p[0]) + '</span>' +
           (out ? '<span class="lu-for">↔ ' + out + '</span>' : '') + '</span></li>';
       }).join('');
       return '<div class="lu-subs"><h4>' + esc(name) + ' 교체 투입</h4>' + (list ? '<ul>' + list + '</ul>' : '<p class="goals-none">정보 없음</p>') + '</div>';
@@ -359,6 +376,7 @@
         '<div class="lu-line mid"></div><div class="lu-circle"></div><div class="lu-box top"></div><div class="lu-box bottom"></div>' +
         half(d.away, c.m.away, false) + half(d.home, c.m.home, true) +
       '</div>' +
+      '<p class="lu-evkey"><span>⚽ 골</span> · <span>⚽<b>P</b> 페널티 골</span> · <span><i class="lu-i og">⚽</i> 자책골</span> · <span>👟 도움</span> · <span><i class="lu-card y"></i> 경고</span> · <span><i class="lu-card r"></i> 퇴장</span></p>' +
       '<div class="lu-subs-wrap">' + subs(d.home, c.m.home, nameH) + subs(d.away, c.m.away, nameA) + '</div>' +
       (d.src ? '<p class="goals-src">출처: ' + esc(d.src) + '</p>' : '');
   }

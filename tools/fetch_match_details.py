@@ -53,6 +53,7 @@ def load_js(path, key):
 
 
 def fold(s):
+    s = html.unescape(html.unescape(s))   # "O&apos;Brien"처럼 두 번 감싼 표기도 푼다
     s = s.replace("ø", "o").replace("Ø", "O").replace("ł", "l").replace("ß", "ss")
     s = unicodedata.normalize("NFKD", s)
     return "".join(c for c in s if not unicodedata.combining(c)).lower()
@@ -99,12 +100,14 @@ def parse(page):
         sides[side] = {"formation": form.group(1).strip() if form else "", "start": start, "subs": []}
     bench = re.findall(r'<ol class="mh-players mh-players--subs">(.*?)</ol>', page, re.S)
     for side, blk in zip(("home", "away"), bench[:2]):
-        for li in re.findall(r'<li class="is-on">(.*?)</li>', blk, re.S):
+        sides[side]["_bench"] = []   # 들어간 표시가 없는 벤치 선수 (사건 목록에 교체로 나오면 subs로 옮긴다)
+        for cls, li in re.findall(r'<li( class="is-on")?>(.*?)</li>', blk, re.S):
             no = re.search(r'mh-no">(\d+)', li)
             nm = re.findall(r"<span>([^<]+)</span>", li)
             on = re.search(r"mh-on\">↑([\d+]+)'", li)
             if no and nm:
-                sides[side]["subs"].append([int(no.group(1)), html.unescape(nm[-1]).strip(), on.group(1) if on else ""])
+                row = [int(no.group(1)), html.unescape(nm[-1]).strip(), on.group(1) if on else ""]
+                sides[side]["subs" if cls else "_bench"].append(row)
     stats = []
     poss = re.search(r'mh-poss__l"><b>(\d+)%</b><span>Possession</span><b>(\d+)%</b>', page)
     if poss:
@@ -151,6 +154,96 @@ def pair_subs(side, pos=None):
                         fits.append(perm)
             for k, p in enumerate(subs):
                 p.append(fits[0][k] if len(fits) == 1 else sorted(cand))
+
+
+def timeline(page):
+    """'Match events' 목록 → [(home|away, 분, 종류, 선수 이름, 덧붙임)]
+    종류: g 골, pg 페널티 골, og 자책골(이름은 상대 팀 선수, 줄은 골이 인정된 팀 쪽), y 경고, r 퇴장, sub 교체(덧붙임 = 나간 선수)"""
+    out = []
+    a = page.find('<ol class="mh-tl">')
+    if a < 0:
+        return out
+    block = page[a:page.find("</ol>", a)]
+    for row in re.findall(r'<li class="mh-tl__row ([^"]*)">(.*?)</li>', block, re.S):
+        cls, body = row
+        side = "home" if "is-home" in cls else "away"
+        mnt = re.search(r"mh-tl__min\">([\d+]+)'", body)
+        who = re.search(r"<b>([^<]+)</b>", body)
+        small = re.search(r"<small>([^<]+)</small>", body)
+        if not (mnt and who):
+            continue
+        name, extra = html.unescape(who.group(1)).strip(), html.unescape(small.group(1)).strip() if small else ""
+        if "is-goal" in cls:
+            kind = "og" if "own goal" in extra.lower() else "pg" if "penalty" in extra.lower() else "g"
+        elif "is-sub" in body:
+            kind = "sub"
+        elif re.search(r"mh-b--(r|yr|red)", body):
+            kind = "r"
+        elif "mh-b--y" in body:
+            kind = "y"
+        else:
+            continue
+        out.append((side, mnt.group(1), kind, name, extra))
+    return out
+
+
+def find_player(players_side, name):
+    """페이지 라인업 표기("M. Kudus")와 사건 목록 전체 이름("Mohammed Kudus")을 맞춘다. 딱 한 명일 때만."""
+    want = set(re.split(r"[\s.\-]+", fold(name)))
+    hits = []
+    for p in players_side:
+        toks = [t for t in re.split(r"[\s.\-]+", fold(p[1])) if len(t) > 1]
+        if toks and all(t in want for t in toks):
+            hits.append(p)
+    if len(hits) != 1:
+        last = fold(name).split()[-1] if name.strip() else ""
+        hits = [p for p in players_side if fold(p[1]).replace(".", " ").split() and fold(p[1]).replace(".", " ").split()[-1] == last]
+    return hits[0] if len(hits) == 1 else None
+
+
+def attach_events(sides, events):
+    """사건을 선수에게 붙인다: side["ev"] = {등번호: [[종류, 분], ...]}, 교체는 나간 선발 등번호를 확정한다.
+    반드시 한글 이름으로 바꾸기 전에(페이지 표기 그대로일 때) 부른다."""
+    for s in ("home", "away"):
+        sides[s].setdefault("ev", {})
+    # 교체를 먼저 처리해야 벤치에서 옮겨 온 선수의 골·경고도 찾을 수 있다
+    for side, mnt, kind, name, extra in sorted(events, key=lambda e: e[2] != "sub"):
+        other = "away" if side == "home" else "home"
+        if kind == "og":
+            p = find_player(sides[other]["start"] + sides[other]["subs"], name)
+            if p:
+                sides[other]["ev"].setdefault(str(p[0]), []).append(["og", mnt])
+            continue
+        pool = sides[side]["start"] + sides[side]["subs"]
+        if kind == "sub":
+            if extra.startswith("Off:") and not find_player(sides[side]["subs"], name):
+                # 페이지가 들어간/나간 선수를 뒤바꿔 적은 경우(선발이 <b>, 벤치 선수가 Off:) 바로잡는다
+                o = extra.replace("Off:", "").strip()
+                if find_player(sides[side]["start"], name) and find_player(sides[side].get("_bench", []) + sides[side]["subs"], o):
+                    name, extra = o, "Off: " + name
+            on = find_player(sides[side]["subs"], name)
+            if not on:   # 페이지 벤치 목록에 들어간 표시가 빠진 경우
+                on = find_player(sides[side].get("_bench", []), name)
+                if on:
+                    sides[side]["_bench"].remove(on)
+                    on[2] = mnt
+                    sides[side]["subs"].append(on)
+                    pool = sides[side]["start"] + sides[side]["subs"]
+            off = find_player(sides[side]["start"] + sides[side]["subs"], extra.replace("Off:", "").strip()) if extra.startswith("Off:") else None
+            if on and off:
+                while len(on) < 4:
+                    on.append("")
+                on[3] = off[0]           # 사건 목록에 적힌 짝이므로 확정
+                if off in sides[side]["start"] and len(off) < 3:
+                    off.append(mnt)      # 라인업 그림에 나간 표시가 빠진 선발(예: 외데고르)도 채운다
+            continue
+        p = find_player(pool, name)
+        if p:
+            sides[side]["ev"].setdefault(str(p[0]), []).append([kind, mnt])
+        if kind in ("g", "pg") and extra.startswith("Assist:"):
+            a = find_player(pool, extra.replace("Assist:", "").strip())
+            if a:
+                sides[side]["ev"].setdefault(str(a[0]), []).append(["a", mnt])
 
 
 def main():
@@ -220,6 +313,11 @@ def main():
         for s, team in (("home", m["home"]), ("away", m["away"])):
             sides[s]["subs"].sort(key=lambda p: sum(int(x) for x in p[2].split("+")) if p[2] else 999)
             pair_subs(sides[s], lambda no, t=team: next((p["pos"] for p in players if p["teamId"] == t and p.get("no") == no), None))
+        attach_events(sides, timeline(page))   # 사건 목록의 짝이 있으면 위 추정을 덮어쓴다
+        for s in ("home", "away"):
+            sides[s].pop("_bench", None)
+            sides[s]["subs"].sort(key=lambda p: sum(int(x) for x in p[2].split("+")) if p[2] else 999)
+        for s, team in (("home", m["home"]), ("away", m["away"])):
             for p in sides[s]["start"] + sides[s]["subs"]:
                 p[1] = korean(team, p[0], p[1])
         ko = dict(STAT_KO)
@@ -248,7 +346,8 @@ def main():
         "// 자동 생성 파일 (tools/fetch_match_details.py). 직접 고치지 마세요.\n"
         "// 출처: dave.sport 프리미어리그 매치 센터 (경기별 공개 페이지). 점수가 우리 데이터와 같은 경기만 담았어요.\n"
         "// 형식: 경기 id → {src, home/away: {formation, start: [[등번호, 이름]...] (골키퍼→수비→미드→공격, 줄마다 왼쪽→오른쪽),\n"
-        "//        (선발 3번째 칸 = 교체돼 나간 분), subs: [[등번호, 이름, 들어온 분, 나간 선발 등번호 또는 후보 등번호 목록]...]}, stats: [[항목, 홈, 원정]...]}\n"
+        "//        (선발 3번째 칸 = 교체돼 나간 분), subs: [[등번호, 이름, 들어온 분, 나간 선발 등번호 또는 후보 등번호 목록]...],\n"
+        "//        ev: {등번호: [[g 골|pg 페널티 골|og 자책골|a 어시스트|y 경고|r 퇴장, 분]...]}}, stats: [[항목, 홈, 원정]...]}\n"
         "// 이름은 우리 선수단과 등번호·성이 맞으면 한글, 아니면 페이지 표기. 빈 이름(\"\")이면 앱이 등번호로 찾아요.\n"
         "window.DATA = window.DATA || {};\nwindow.DATA.epl = window.DATA.epl || {};\n"
         "window.DATA.epl.details = {\n%s\n};\n" % body, encoding="utf-8")

@@ -495,3 +495,18 @@ body.sheet-open { overflow: hidden; }
 .lu-subs li { display: flex; gap: 2px; }
 .lu-sin { display: flex; flex-direction: column; min-width: 0; }
 .lu-for { font-size: 13px; color: var(--muted); }
+
+/* 라인업 사건 아이콘 (골·도움·경고·퇴장) */
+.lu-ev { position: absolute; top: -6px; right: calc(50% + 10px); display: flex; align-items: center; gap: 1px; padding: 1px 2px; border-radius: 6px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.45); line-height: 1; white-space: nowrap; }
+.lu-ev em { font-style: normal; font-size: 10px; font-weight: 800; color: #222; margin-right: 1px; }
+.lu-i { font-style: normal; font-size: 13px; position: relative; }
+.lu-i b { position: absolute; right: -3px; bottom: -3px; font-size: 8px; font-weight: 900; color: #fff; background: #1f6feb; border-radius: 3px; padding: 0 1px; line-height: 1.1; }
+.lu-i.og { border-radius: 50%; box-shadow: 0 0 0 2px #d1242f; }
+.lu-card { display: inline-block; width: 8px; height: 11px; border-radius: 1px; vertical-align: middle; }
+.lu-card.y { background: #f5c400; } .lu-card.r { background: #d1242f; }
+.lu-subs .lu-ev { position: static; display: inline-flex; margin-left: 4px; background: transparent; box-shadow: none; padding: 0; vertical-align: middle; }
+.lu-subs .lu-ev em { color: var(--muted); }
+.lu-evkey { margin: 6px 0 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.lu-evkey b { font-size: 9px; color: #fff; background: #1f6feb; border-radius: 3px; padding: 0 2px; }
+.lu-evkey .lu-i.og { font-size: 12px; }
+.lu-evkey span { white-space: nowrap; }
