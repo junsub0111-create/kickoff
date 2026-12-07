@@ -192,7 +192,7 @@
     var nameH = teams[m.home] ? teams[m.home].name : m.home, nameA = teams[m.away] ? teams[m.away].name : m.away;
     // 예측이 있는 경기와 끝난 경기는 눌러서 상세(예측 또는 결과 + 두 팀 유니폼)를 볼 수 있다
     var click = (pred || finished) ? ' tabindex="0" role="button" data-match="' + esc(m.id) + '" aria-label="' +
-      esc(nameH + ' 대 ' + nameA + (finished ? ' 결과와 유니폼 보기' : ' 상세 보기')) + '"' : '';
+      esc(nameH + ' 대 ' + nameA + (finished ? ' 결과 보기' : ' 상세 보기')) + '"' : '';
     var sub = opts.date ? KC.shortLabel(KC.dateKey(Date.parse(m.utc))) : m.round + '라운드';
     var venue = KC.venueText(compId, m.home);
     var focus = opts.focus && (m.home === opts.focus || m.away === opts.focus) ? ' focus' : '';
@@ -204,7 +204,7 @@
           (venue ? '<div class="venue">' + esc(venue) + '</div>' : '') + '</div>' +
         (status ? '<div class="match-status">' + status + '</div>' : '') +
       '</div>' + (pred ? KC.probHtml(pred, false) : '') +
-      (finished ? '<div class="match-hint">눌러서 결과와 두 팀 유니폼 보기</div>' : '') + '</li>';
+      (finished ? '<div class="match-hint">눌러서 경기 결과 보기</div>' : '') + '</li>';
   };
 
   // ---------- 경기 상세 (아래에서 올라오는 시트) ----------
@@ -249,11 +249,21 @@
       '<p class="sheet-when">' + KC.longLabel(KC.dateKey(Date.parse(m.utc))) + ' ' + KC.timeText(m.utc) + ' (한국 시간) · ' + m.round + '라운드 · 종료</p>' +
       (KC.venueText(compId, m.home) ? '<p class="sheet-venue">경기장: ' + esc(KC.venueText(compId, m.home)) + '</p>' : '') +
       '<p class="result-line"><strong>' + esc(result) + '</strong> (' + hs + ' : ' + as + ')</p>' +
-      '<h3 class="sheet-h">두 팀 유니폼</h3>' +
+      (KC.goalsHtml ? KC.goalsHtml(c) : '') +
+      // 유니폼은 처음엔 접어 두고 버튼을 눌러야 보인다 (사용자 요청 2026-12-07)
+      '<button type="button" class="btn btn-ghost kit-toggle" aria-expanded="false" aria-controls="match-kits">두 팀 유니폼 보기</button>' +
+      '<div id="match-kits" hidden>' +
       side(h, m.home, nameH, '홈') + side(a, m.away, nameA, '원정') +
-      '<p class="disclaimer">이 경기에서 실제로 입은 유니폼은 정보가 없어서, 두 팀의 2026-27 유니폼을 모두 보여드려요.</p>' +
+      '<p class="disclaimer">이 경기에서 실제로 입은 유니폼은 정보가 없어서, 두 팀의 2026-27 유니폼을 모두 보여드려요.</p></div>' +
       '<button type="button" class="btn sheet-close" data-close="1">닫기</button>';
     KC.showSheet(html, trigger, '경기 결과');
+    var tg = sheetEl.querySelector('.kit-toggle'), box = sheetEl.querySelector('#match-kits');
+    tg.addEventListener('click', function () {
+      var open = box.hidden;
+      box.hidden = !open;
+      tg.setAttribute('aria-expanded', open ? 'true' : 'false');
+      tg.textContent = open ? '유니폼 접기' : '두 팀 유니폼 보기';
+    });
   }
 
   KC.openSheet = function (id, trigger) {
