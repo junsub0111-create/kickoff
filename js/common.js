@@ -310,7 +310,10 @@
     var compId = c.comp.id, teams = c.teams;
     function dot(p, teamId, cls, top, left) {
       var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
-      var short = nm.split(' ').slice(-1)[0];
+      // 경기장 위에는 성만. "반 더 벤", "반 헤케"처럼 성 앞 접두어(반·판·더·데·디·드)는 같이 둔다
+      var w = nm.split(' '), cut = w.length - 1;
+      for (var i = 1; i < w.length - 1; i++) { if (/^(반|판|더|데|디|드)$/.test(w[i])) { cut = i; break; } }
+      var short = w.slice(cut).join(' ');
       return '<div class="lu-p ' + cls + '" style="top:' + top + '%;left:' + left + '%">' +
         '<span class="lu-no">' + esc(String(p[0])) + '</span><span class="lu-nm">' + esc(short) + '</span></div>';
     }
