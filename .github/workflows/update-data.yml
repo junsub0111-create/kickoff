@@ -33,6 +33,11 @@ jobs:
           FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
         run: python -X utf8 -I tools/update_results.py
 
+      # 득점 기록(위키백과 시즌 문서). 키 불필요. 실패해도 일정 갱신은 계속한다.
+      - name: 득점 기록 수집
+        continue-on-error: true
+        run: python -X utf8 -I tools/fetch_goals.py
+
       - name: 예측 모델 학습
         run: python -X utf8 -I tools/train_model.py
 
@@ -40,7 +45,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/epl/matches.js data/model.js data/meta.js
+          git add data/epl/matches.js data/model.js data/meta.js data/epl/goals.js
           if git diff --cached --quiet; then
             echo "바뀐 데이터가 없어서 커밋하지 않아요."
           else

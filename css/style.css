@@ -336,6 +336,17 @@ body.sheet-open { overflow: hidden; }
 .team-row.win .team-name, .team-row.win .score { font-weight: 800; }
 .match-hint { margin-top: 6px; color: var(--muted); font-size: 16px; text-align: center; }
 .result-line { margin: 6px 0 4px; font-size: 18px; }
+/* 득점 기록: 왼쪽 홈 · 가운데 분 · 오른쪽 원정 */
+.goal-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.goal-row { display: grid; grid-template-columns: 1fr 52px 1fr; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--line, #e5e7eb); font-size: 16px; }
+.goal-row:last-child { border-bottom: 0; }
+.goal-h, .goal-a { word-break: keep-all; overflow-wrap: anywhere; }
+.goal-h { text-align: left; }
+.goal-a { text-align: right; }
+.goal-min { text-align: center; font-weight: 700; color: var(--muted); }
+.goal-row small { color: var(--muted); font-size: 14px; }
+.goals-none { margin: 4px 0; color: var(--muted); }
+.goals-src { margin: 6px 0 0; font-size: 14px; color: var(--muted); }
 .kit-toggle { width: 100%; margin: 12px 0 4px; }
 #match-kits[hidden] { display: none; }
 .kit-side { margin: 8px 0 12px; }

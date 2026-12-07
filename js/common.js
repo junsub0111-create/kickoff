@@ -232,6 +232,25 @@
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   };
 
+  // 끝난 경기의 득점 기록 (data/<대회>/goals.js, 위키백과 시즌 문서에서 미리 모은 것)
+  // 가운데에 분, 왼쪽은 홈 득점·오른쪽은 원정 득점. 자책골은 득점이 인정된 팀 쪽에 "(자책골)"로 표시.
+  KC.goalsHtml = function (c) {
+    var all = window.DATA[c.comp.id] && window.DATA[c.comp.id].goals;
+    var list = all ? all[c.m.id] : null;
+    var head = '<h3 class="sheet-h">득점 기록</h3>';
+    if (!list) return head + '<p class="goals-none">이 경기의 득점 기록 정보가 아직 없어요.</p>';
+    if (!list.length) return head + '<p class="goals-none">양 팀 모두 골이 없었어요.</p>';
+    var rows = list.map(function (g) {
+      var who = esc(g.ko || g.n) + (g.k === 'pen' ? ' <small>(PK)</small>' : g.k === 'og' ? ' <small>(자책골)</small>' : '');
+      var min = esc(g.m) + "'";
+      return '<li class="goal-row"><span class="goal-h">' + (g.s === 0 ? '⚽ ' + who : '') + '</span>' +
+        '<span class="goal-min">' + min + '</span>' +
+        '<span class="goal-a">' + (g.s === 1 ? who + ' ⚽' : '') + '</span></li>';
+    }).join('');
+    return head + '<ul class="goal-list" aria-label="득점 기록">' + rows + '</ul>' +
+      '<p class="goals-src">득점 기록 출처: 위키백과 구단별 시즌 문서 (CC BY-SA 4.0)</p>';
+  };
+
   // 끝난 경기: 점수와 이긴 팀, 그리고 두 팀의 유니폼(앞면 미리보기, 눌러서 크게)
   function openFinished(c, trigger) {
     var m = c.m, teams = c.teams, compId = c.comp.id;
