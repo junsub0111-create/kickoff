@@ -452,3 +452,9 @@ body.sheet-open { overflow: hidden; }
 .sb-when { text-align: center; }
 .sheet-when.sb-when { margin: 10px 0 4px; }
 .sheet-venue.sb-when { margin: 0 0 8px; font-weight: 400; color: var(--muted); }
+
+/* 라인업·기록 검색 링크 (구글·네이버) */
+.search-links { display: flex; gap: 8px; margin: 4px 0 2px; }
+.search-link { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; word-break: keep-all; padding: 6px 8px; }
+.search-link:first-child { flex-grow: 1.4; }
+.search-note { margin: 4px 0 8px; font-size: 14px; color: var(--muted); text-align: center; word-break: keep-all; }
