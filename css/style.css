@@ -490,3 +490,8 @@ body.sheet-open { overflow: hidden; }
 .ms-bar { display: flex; gap: 3px; height: 8px; margin-top: 4px; }
 .ms-bar i { display: block; height: 100%; border-radius: 4px; }
 .ms-bar i.h { background: #1f6feb; } .ms-bar i.a { background: #d1242f; }
+/* 교체 표시: 경기장 위 나간 분, 교체 목록의 "누구 대신" */
+.lu-off { position: absolute; top: -4px; left: calc(50% + 10px); padding: 0 3px; border-radius: 6px; background: rgba(0,0,0,.45); color: #ffd7d7; font-size: 11px; line-height: 1.3; font-weight: 700; }
+.lu-subs li { display: flex; gap: 2px; }
+.lu-sin { display: flex; flex-direction: column; min-width: 0; }
+.lu-for { font-size: 13px; color: var(--muted); }

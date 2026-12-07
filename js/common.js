@@ -308,14 +308,18 @@
     var d = detailOf(c);
     if (!d || !d.home || !d.away) return '<p class="goals-none">이 경기의 라인업 정보가 아직 없어요.</p>';
     var compId = c.comp.id, teams = c.teams;
-    function dot(p, teamId, cls, top, left) {
-      var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
-      // 경기장 위에는 성만. "반 더 벤", "반 헤케"처럼 성 앞 접두어(반·판·더·데·디·드)는 같이 둔다
+    // 경기장 위에는 성만. "반 더 벤", "반 헤케"처럼 성 앞 접두어(반·판·더·데·디·드)는 같이 둔다
+    function shortOf(nm) {
       var w = nm.split(' '), cut = w.length - 1;
       for (var i = 1; i < w.length - 1; i++) { if (/^(반|판|더|데|디|드)$/.test(w[i])) { cut = i; break; } }
-      var short = w.slice(cut).join(' ');
+      return w.slice(cut).join(' ');
+    }
+    function dot(p, teamId, cls, top, left) {
+      var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
+      // 교체돼 나간 선수는 이름 아래에 "↓71'" 표시 (p[2] = 나간 분)
       return '<div class="lu-p ' + cls + '" style="top:' + top + '%;left:' + left + '%">' +
-        '<span class="lu-no">' + esc(String(p[0])) + '</span><span class="lu-nm">' + esc(short) + '</span></div>';
+        '<span class="lu-no">' + esc(String(p[0])) + '</span><span class="lu-nm">' + esc(shortOf(nm)) + '</span>' +
+        (p[2] ? '<span class="lu-off" title="' + esc(p[2]) + '분에 교체돼 나감">↓' + esc(p[2]) + "'</span>" : '') + '</div>';
     }
     function half(side, teamId, isHome) {
       var ls = lines(side), html = '';
@@ -332,9 +336,18 @@
       return html;
     }
     function subs(side, teamId, name) {
+      // 선발 등번호 → 이름 (누구 대신 들어왔는지 보여 주기 위해)
+      var starter = {};
+      (side.start || []).forEach(function (s) { starter[s[0]] = shortOf(s[1] || nameByNo(compId, teamId, s[0]) || String(s[0])); });
       var list = (side.subs || []).map(function (p) {
         var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
-        return '<li><span class="lu-sno">' + esc(String(p[0])) + '</span>' + esc(nm) + (p[2] ? ' <small>' + esc(p[2]) + "'</small>" : '') + '</li>';
+        // p[3] = 나간 선발 등번호(정확) 또는 같은 분에 함께 바뀐 후보 등번호 목록(누가 누구와 바뀌었는지 페이지에 없음)
+        var out = '';
+        if (typeof p[3] === 'number' && starter[p[3]]) out = esc(starter[p[3]]) + ' 대신';
+        else if (p[3] && p[3].length) out = p[3].map(function (n) { return esc(starter[n] || String(n)); }).join(' 또는 ') + ' 대신';
+        return '<li><span class="lu-sno">' + esc(String(p[0])) + '</span><span class="lu-sin"><span>' + esc(nm) +
+          (p[2] ? ' <small>' + esc(p[2]) + "'</small>" : '') + '</span>' +
+          (out ? '<span class="lu-for">↔ ' + out + '</span>' : '') + '</span></li>';
       }).join('');
       return '<div class="lu-subs"><h4>' + esc(name) + ' 교체 투입</h4>' + (list ? '<ul>' + list + '</ul>' : '<p class="goals-none">정보 없음</p>') + '</div>';
     }

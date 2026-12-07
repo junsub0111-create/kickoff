@@ -13,6 +13,7 @@
 - 선수 이름은 우리 선수단에서 같은 팀·같은 등번호이고 성이 맞을 때만 한글 이름으로 바꾸고, 아니면 페이지 표기 그대로.
 """
 import html
+from itertools import permutations
 import json
 import re
 import sys
@@ -92,8 +93,9 @@ def parse(page):
             for li in re.findall(r'<li class="mh-pl">(.*?)</li>', row, re.S):
                 no = re.search(r'mh-pl__no">(\d+)', li)
                 nm = re.search(r'mh-pl__n">([^<]+)', li)
+                off = re.search(r'title="Off ([\d+]+)', li)   # 교체돼 나간 분
                 if no and nm:
-                    start.append([int(no.group(1)), html.unescape(nm.group(1)).strip()])
+                    start.append([int(no.group(1)), html.unescape(nm.group(1)).strip()] + ([off.group(1)] if off else []))
         sides[side] = {"formation": form.group(1).strip() if form else "", "start": start, "subs": []}
     bench = re.findall(r'<ol class="mh-players mh-players--subs">(.*?)</ol>', page, re.S)
     for side, blk in zip(("home", "away"), bench[:2]):
@@ -119,6 +121,36 @@ def parse(page):
         except ValueError:
             pass
     return score, sides, stats
+
+
+def base_min(m):
+    return int(m.split("+")[0]) if m else None
+
+
+def pair_subs(side, pos=None):
+    """교체 투입 선수마다 누구 대신 들어왔는지 찾아 4번째 칸에 넣는다.
+    같은 분에 나간 선발이 한 명이면 그 등번호, 같은 분에 여러 명이 바뀌어 짝을 알 수 없으면 후보 등번호 목록.
+    (페이지에는 '몇 분에 나갔다/들어왔다'만 있어서, 같은 분 동시 교체는 짝을 정확히 모른다)"""
+    off = {}
+    for p in side["start"]:
+        if len(p) > 2:
+            off.setdefault(base_min(p[2]), []).append(p[0])
+    on = {}
+    for p in side["subs"]:
+        on.setdefault(base_min(p[2]), []).append(p)
+    for mnt, subs in on.items():
+        cand = off.get(mnt) or off.get(mnt - 1 if mnt else None) or off.get(mnt + 1 if mnt else None) or []
+        if len(cand) == 1 and len(subs) == 1:
+            subs[0].append(cand[0])
+        elif cand and len(cand) == len(subs):
+            # 같은 분 동시 교체: 우리 선수단 포지션(GK/DF/MF/FW)이 서로 맞는 짝이 딱 한 가지면 그걸로 정한다
+            fits = []
+            if pos:
+                for perm in permutations(cand):
+                    if all(pos(p[0]) and pos(p[0]) == pos(c) for p, c in zip(subs, perm)):
+                        fits.append(perm)
+            for k, p in enumerate(subs):
+                p.append(fits[0][k] if len(fits) == 1 else sorted(cand))
 
 
 def main():
@@ -187,6 +219,7 @@ def main():
             continue
         for s, team in (("home", m["home"]), ("away", m["away"])):
             sides[s]["subs"].sort(key=lambda p: sum(int(x) for x in p[2].split("+")) if p[2] else 999)
+            pair_subs(sides[s], lambda no, t=team: next((p["pos"] for p in players if p["teamId"] == t and p.get("no") == no), None))
             for p in sides[s]["start"] + sides[s]["subs"]:
                 p[1] = korean(team, p[0], p[1])
         ko = dict(STAT_KO)
@@ -215,7 +248,7 @@ def main():
         "// 자동 생성 파일 (tools/fetch_match_details.py). 직접 고치지 마세요.\n"
         "// 출처: dave.sport 프리미어리그 매치 센터 (경기별 공개 페이지). 점수가 우리 데이터와 같은 경기만 담았어요.\n"
         "// 형식: 경기 id → {src, home/away: {formation, start: [[등번호, 이름]...] (골키퍼→수비→미드→공격, 줄마다 왼쪽→오른쪽),\n"
-        "//        subs: [[등번호, 이름, 들어온 분]...]}, stats: [[항목, 홈, 원정]...]}\n"
+        "//        (선발 3번째 칸 = 교체돼 나간 분), subs: [[등번호, 이름, 들어온 분, 나간 선발 등번호 또는 후보 등번호 목록]...]}, stats: [[항목, 홈, 원정]...]}\n"
         "// 이름은 우리 선수단과 등번호·성이 맞으면 한글, 아니면 페이지 표기. 빈 이름(\"\")이면 앱이 등번호로 찾아요.\n"
         "window.DATA = window.DATA || {};\nwindow.DATA.epl = window.DATA.epl || {};\n"
         "window.DATA.epl.details = {\n%s\n};\n" % body, encoding="utf-8")
