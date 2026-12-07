@@ -237,7 +237,7 @@
   KC.goalsHtml = function (c) {
     var all = window.DATA[c.comp.id] && window.DATA[c.comp.id].goals;
     var list = all ? all[c.m.id] : null;
-    var head = '<h3 class="sheet-h">득점 기록</h3>';
+    var head = '';
     if (!list) return head + '<p class="goals-none">이 경기의 득점 기록 정보가 아직 없어요.</p>';
     if (!list.length) return head + '<p class="goals-none">양 팀 모두 골이 없었어요.</p>';
     var rows = list.map(function (g) {
@@ -276,6 +276,118 @@
       (KC.venueText(c.comp.id, m.home) ? '<p class="sheet-venue sb-when">경기장: ' + esc(KC.venueText(c.comp.id, m.home)) + '</p>' : '');
   }
 
+  // ---------- 끝난 경기: 득점 기록 / 라인업 / 경기 기록 탭 (사용자 요청 2026-12-07) ----------
+  // 라인업·경기 기록은 data/<대회>/match_details.js (사용자가 준 화면을 보고 손으로 적은 것). 없으면 안내만.
+  function detailOf(c) {
+    var d = window.DATA[c.comp.id] && window.DATA[c.comp.id].details;
+    return d ? d[c.m.id] : null;
+  }
+
+  // 등번호로 우리 선수단의 한글 이름 찾기 (이름이 비어 있을 때)
+  function nameByNo(compId, teamId, no) {
+    var ps = (window.DATA[compId] && window.DATA[compId].players) || [];
+    for (var i = 0; i < ps.length; i++) {
+      if (ps[i].teamId === teamId && ps[i].no === no) return ps[i].ko || ps[i].name;
+    }
+    return '';
+  }
+
+  // 포메이션 "4-2-3-1" → 줄마다 선수 묶음 [[GK], [수비 4], [미드 2], [미드 3], [공격 1]]
+  function lines(side) {
+    var nums = String(side.formation || '').split('-').map(Number).filter(function (n) { return n > 0; });
+    var st = side.start || [];
+    var sum = nums.reduce(function (x, y) { return x + y; }, 0);
+    if (sum !== st.length - 1) nums = [st.length - 1];  // 포메이션이 안 맞으면 한 줄로
+    var out = [st.slice(0, 1)], i = 1;
+    nums.forEach(function (n) { out.push(st.slice(i, i + n)); i += n; });
+    return out;
+  }
+
+  // 세로 경기장 하나에 두 팀: 위쪽 원정(골키퍼가 맨 위), 아래쪽 홈(골키퍼가 맨 아래)
+  function lineupHtml(c) {
+    var d = detailOf(c);
+    if (!d || !d.home || !d.away) return '<p class="goals-none">이 경기의 라인업 정보가 아직 없어요.</p>';
+    var compId = c.comp.id, teams = c.teams;
+    function dot(p, teamId, cls, top, left) {
+      var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
+      var short = nm.split(' ').slice(-1)[0];
+      return '<div class="lu-p ' + cls + '" style="top:' + top + '%;left:' + left + '%">' +
+        '<span class="lu-no">' + esc(String(p[0])) + '</span><span class="lu-nm">' + esc(short) + '</span></div>';
+    }
+    function half(side, teamId, isHome) {
+      var ls = lines(side), html = '';
+      ls.forEach(function (row, r) {
+        // 각 팀은 자기 골문에서 중앙선 쪽으로 6% ~ 44% 구간에 줄을 놓는다
+        var pos = ls.length > 1 ? 6 + r * (38 / (ls.length - 1)) : 25;
+        var top = isHome ? 100 - pos : pos;
+        row.forEach(function (p, k) {
+          var left = (k + 1) * 100 / (row.length + 1);
+          if (!isHome) left = 100 - left;   // 마주 보는 팀은 좌우를 뒤집어 같은 쪽 측면끼리 마주 보게
+          html += dot(p, teamId, isHome ? 'home' : 'away', top, left);
+        });
+      });
+      return html;
+    }
+    function subs(side, teamId, name) {
+      var list = (side.subs || []).map(function (p) {
+        var nm = p[1] || nameByNo(compId, teamId, p[0]) || '';
+        return '<li><span class="lu-sno">' + esc(String(p[0])) + '</span>' + esc(nm) + (p[2] ? ' <small>' + esc(p[2]) + "'</small>" : '') + '</li>';
+      }).join('');
+      return '<div class="lu-subs"><h4>' + esc(name) + ' 교체 투입</h4>' + (list ? '<ul>' + list + '</ul>' : '<p class="goals-none">정보 없음</p>') + '</div>';
+    }
+    var h = teams[c.m.home], a = teams[c.m.away];
+    var nameH = h ? h.name : c.m.home, nameA = a ? a.name : c.m.away;
+    return '<div class="lu-legend"><span class="lu-key away"></span>' + esc(nameA) + ' ' + esc(d.away.formation || '') +
+        '<span class="lu-key home"></span>' + esc(nameH) + ' ' + esc(d.home.formation || '') + '</div>' +
+      '<div class="lu-pitch" role="img" aria-label="' + esc(nameH + ' ' + (d.home.formation || '') + ', ' + nameA + ' ' + (d.away.formation || '') + ' 선발 배치') + '">' +
+        '<div class="lu-line mid"></div><div class="lu-circle"></div><div class="lu-box top"></div><div class="lu-box bottom"></div>' +
+        half(d.away, c.m.away, false) + half(d.home, c.m.home, true) +
+      '</div>' +
+      '<div class="lu-subs-wrap">' + subs(d.home, c.m.home, nameH) + subs(d.away, c.m.away, nameA) + '</div>' +
+      (d.src ? '<p class="goals-src">출처: ' + esc(d.src) + '</p>' : '');
+  }
+
+  // 경기 기록: 홈 값 | 이름 | 원정 값, 아래에 두 팀 비율 막대
+  function statsHtml(c) {
+    var d = detailOf(c);
+    if (!d || !d.stats || !d.stats.length) return '<p class="goals-none">이 경기의 기록 정보가 아직 없어요.</p>';
+    var rows = d.stats.map(function (s) {
+      var hv = +s[1] || 0, av = +s[2] || 0, tot = hv + av;
+      var hp = tot ? Math.round(hv / tot * 100) : 50;
+      var pct = /점유율/.test(s[0]) ? '%' : '';
+      return '<li class="ms-row"><div class="ms-nums"><strong' + (hv > av ? ' class="lead"' : '') + '>' + hv + pct + '</strong>' +
+        '<span>' + esc(s[0]) + '</span><strong' + (av > hv ? ' class="lead"' : '') + '>' + av + pct + '</strong></div>' +
+        '<div class="ms-bar" aria-hidden="true"><i class="h" style="width:' + hp + '%"></i><i class="a" style="width:' + (100 - hp) + '%"></i></div></li>';
+    }).join('');
+    return '<ul class="ms-list" aria-label="경기 기록">' + rows + '</ul>' + (d.src ? '<p class="goals-src">출처: ' + esc(d.src) + '</p>' : '');
+  }
+
+  function detailTabs(c) {
+    var tabs = [['goals', '득점', KC.goalsHtml(c)], ['lineup', '라인업', lineupHtml(c)], ['stats', '경기 기록', statsHtml(c)]];
+    return '<div class="md-tabs" role="tablist" aria-label="경기 내용">' + tabs.map(function (t, i) {
+        return '<button type="button" role="tab" class="md-tab' + (i ? '' : ' on') + '" id="mdt-' + t[0] + '" aria-controls="mdp-' + t[0] +
+          '" aria-selected="' + (i ? 'false' : 'true') + '">' + t[1] + '</button>';
+      }).join('') + '</div>' +
+      tabs.map(function (t, i) {
+        return '<div class="md-panel" role="tabpanel" id="mdp-' + t[0] + '" aria-labelledby="mdt-' + t[0] + '"' + (i ? ' hidden' : '') + '>' + t[2] + '</div>';
+      }).join('');
+  }
+
+  function bindTabs(root) {
+    var bar = root.querySelector('.md-tabs');
+    if (!bar) return;
+    bar.addEventListener('click', function (e) {
+      var b = e.target.closest('.md-tab');
+      if (!b) return;
+      bar.querySelectorAll('.md-tab').forEach(function (x) {
+        var on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-selected', on ? 'true' : 'false');
+        root.querySelector('#' + x.getAttribute('aria-controls')).hidden = !on;
+      });
+    });
+  }
+
   // 끝난 경기: 전광판, 득점 기록, 그리고 버튼으로 펼치는 두 팀 유니폼
   function openFinished(c, trigger) {
     var m = c.m, teams = c.teams, compId = c.comp.id;
@@ -288,7 +400,7 @@
     }
     var html =
       scoreboard(c) +
-      (KC.goalsHtml ? KC.goalsHtml(c) : '') +
+      detailTabs(c) +
       // 유니폼은 처음엔 접어 두고 버튼을 눌러야 보인다 (사용자 요청 2026-12-07)
       '<button type="button" class="btn btn-ghost kit-toggle" aria-expanded="false" aria-controls="match-kits">두 팀 유니폼 보기</button>' +
       '<div id="match-kits" hidden>' +
@@ -296,6 +408,7 @@
       '<p class="disclaimer">이 경기에서 실제로 입은 유니폼은 정보가 없어서, 두 팀의 2026-27 유니폼을 모두 보여드려요.</p></div>' +
       '<button type="button" class="btn sheet-close" data-close="1">닫기</button>';
     KC.showSheet(html, trigger, '경기 결과');
+    bindTabs(sheetEl);
     var tg = sheetEl.querySelector('.kit-toggle'), box = sheetEl.querySelector('#match-kits');
     tg.addEventListener('click', function () {
       var open = box.hidden;

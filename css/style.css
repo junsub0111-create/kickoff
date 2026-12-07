@@ -452,3 +452,41 @@ body.sheet-open { overflow: hidden; }
 .sb-when { text-align: center; }
 .sheet-when.sb-when { margin: 10px 0 4px; }
 .sheet-venue.sb-when { margin: 0 0 8px; font-weight: 400; color: var(--muted); }
+
+/* 끝난 경기 탭: 득점 / 라인업 / 경기 기록 */
+.md-tabs { display: flex; gap: 4px; margin: 12px 0 8px; padding: 4px; background: var(--bg, #f1f3f5); border-radius: 12px; }
+.md-tab { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-size: 16px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.md-tab.on { background: var(--card, #fff); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.md-panel[hidden] { display: none; }
+
+/* 라인업: 세로 경기장 (위 원정, 아래 홈) */
+.lu-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font-size: 14px; color: var(--muted); margin-bottom: 6px; }
+.lu-key { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 6px; }
+.lu-key.home { background: #1f6feb; } .lu-key.away { background: #d1242f; }
+.lu-pitch { position: relative; width: 100%; aspect-ratio: 3 / 4.4; background: repeating-linear-gradient(180deg, #2f8f46 0 10%, #2a8340 10% 20%); border-radius: 12px; overflow: hidden; }
+.lu-line.mid { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid rgba(255,255,255,.6); }
+.lu-circle { position: absolute; left: 50%; top: 50%; width: 26%; aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid rgba(255,255,255,.6); border-radius: 50%; }
+.lu-box { position: absolute; left: 25%; width: 50%; height: 11%; border: 2px solid rgba(255,255,255,.6); }
+.lu-box.top { top: -2px; } .lu-box.bottom { bottom: -2px; }
+.lu-p { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; width: 64px; }
+.lu-no { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; color: #fff; border: 2px solid #fff; }
+.lu-p.home .lu-no { background: #1f6feb; } .lu-p.away .lu-no { background: #d1242f; }
+.lu-nm { margin-top: 2px; font-size: 12px; line-height: 1.15; color: #fff; text-align: center; text-shadow: 0 1px 2px rgba(0,0,0,.7); word-break: keep-all; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lu-subs-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.lu-subs h4 { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
+.lu-subs ul { list-style: none; margin: 0; padding: 0; font-size: 15px; }
+.lu-subs li { padding: 3px 0; word-break: keep-all; }
+.lu-subs small { color: var(--muted); }
+.lu-sno { display: inline-block; min-width: 24px; font-weight: 700; color: var(--muted); }
+
+/* 경기 기록 막대 */
+.ms-list { list-style: none; margin: 0; padding: 0; }
+.ms-row { padding: 8px 0; }
+.ms-nums { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; }
+.ms-nums span { color: var(--muted); font-size: 15px; }
+.ms-nums strong { min-width: 44px; font-weight: 600; }
+.ms-nums strong:last-child { text-align: right; }
+.ms-nums strong.lead { font-weight: 800; color: var(--text, #111); }
+.ms-bar { display: flex; gap: 3px; height: 8px; margin-top: 4px; }
+.ms-bar i { display: block; height: 100%; border-radius: 4px; }
+.ms-bar i.h { background: #1f6feb; } .ms-bar i.a { background: #d1242f; }
