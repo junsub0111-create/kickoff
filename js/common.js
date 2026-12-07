@@ -273,23 +273,7 @@
         team(a, nameA, '원정', done && m.score[1] > m.score[0]) +
       '</div>' +
       '<p class="sheet-when sb-when">' + KC.longLabel(KC.dateKey(Date.parse(m.utc))) + ' ' + KC.timeText(m.utc) + ' (한국 시간) · ' + m.round + '라운드</p>' +
-      (KC.venueText(c.comp.id, m.home) ? '<p class="sheet-venue sb-when">경기장: ' + esc(KC.venueText(c.comp.id, m.home)) + '</p>' : '') +
-      searchLinks(c, nameH, nameA, done);
-  }
-
-  // 라인업·경기 기록 검색 링크 (사용자 요청 2026-12-07).
-  // 앱이 데이터를 받아 오는 게 아니라, 사용자가 누르면 새 탭에서 검색 결과가 열리는 일반 링크다(fetch 아님).
-  function searchLinks(c, nameH, nameA, done) {
-    var p = KC.dateKey(Date.parse(c.m.utc)).split('-');
-    var q = nameH + ' ' + nameA + ' ' + p[0] + '년 ' + (+p[1]) + '월 ' + (+p[2]) + '일 ' + (done ? '라인업' : '예상 라인업');
-    var enc = encodeURIComponent(q);
-    function a(href, label) {
-      return '<a class="btn btn-ghost search-link" href="' + href + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
-    }
-    return '<div class="search-links">' +
-      a('https://www.google.com/search?q=' + enc, '구글에서 라인업·기록 보기') +
-      a('https://search.naver.com/search.naver?query=' + enc, '네이버에서 보기') +
-      '</div><p class="search-note">새 탭에서 "' + esc(q) + '" 검색 결과가 열려요.</p>';
+      (KC.venueText(c.comp.id, m.home) ? '<p class="sheet-venue sb-when">경기장: ' + esc(KC.venueText(c.comp.id, m.home)) + '</p>' : '');
   }
 
   // 끝난 경기: 전광판, 득점 기록, 그리고 버튼으로 펼치는 두 팀 유니폼
