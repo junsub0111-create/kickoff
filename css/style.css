@@ -557,3 +557,5 @@ html[data-theme="dark"] .gm-warn { background: #3a2c10; color: #f3c56b; }
 html[data-theme="dark"] .gm-best { background: #3a3110; }
 html[data-theme="dark"] .data-note { background: #232a34; }
 html[data-theme="dark"] .gm-chip { background: #18301f; }
+/* 다크 모드 엠블럼: 배경은 투명(tools/make_crest_transparent.py), 남색 엠블럼(토트넘 등)도 보이게 옅은 밝은 테두리 */
+html[data-theme="dark"] .badge.crest img { filter: drop-shadow(0 0 1px rgba(255,255,255,.55)) drop-shadow(0 0 2px rgba(255,255,255,.25)); }
