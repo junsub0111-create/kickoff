@@ -251,23 +251,43 @@
       '<p class="goals-src">득점 기록 출처: 위키백과 구단별 시즌 문서 (CC BY-SA 4.0)</p>';
   };
 
-  // 끝난 경기: 점수와 이긴 팀, 그리고 두 팀의 유니폼(앞면 미리보기, 눌러서 크게)
+  // 경기 상세 맨 위 전광판: 왼쪽 홈팀, 가운데 점수(끝난 경기) 또는 시작 시각, 오른쪽 원정팀 (사용자 요청 2026-12-07)
+  function scoreboard(c) {
+    var m = c.m, teams = c.teams;
+    var h = teams[m.home], a = teams[m.away];
+    var nameH = h ? h.name : m.home, nameA = a ? a.name : m.away;
+    var done = m.status === 'finished' && m.score;
+    function team(t, name, label, win) {
+      return '<div class="sb-team' + (win ? ' win' : '') + '">' + KC.badge(t) +
+        '<span class="sb-name">' + esc(name) + '</span><span class="sb-side">' + label + '</span></div>';
+    }
+    var mid = done
+      ? '<div class="sb-score" aria-label="' + esc(nameH + ' ' + m.score[0] + ' 대 ' + m.score[1] + ' ' + nameA) + '">' +
+          m.score[0] + '<span>:</span>' + m.score[1] + '</div><div class="sb-state">경기 종료</div>'
+      : '<div class="sb-vs">VS</div><div class="sb-state">' + KC.timeText(m.utc) + ' 시작</div>';
+    var title = done ? nameH + ' ' + m.score[0] + ' 대 ' + m.score[1] + ' ' + nameA : nameH + ' 대 ' + nameA;
+    return '<h2 class="sr-only">' + esc(title) + '</h2>' +
+      '<div class="scoreboard">' +
+        team(h, nameH, '홈', done && m.score[0] > m.score[1]) +
+        '<div class="sb-mid">' + mid + '</div>' +
+        team(a, nameA, '원정', done && m.score[1] > m.score[0]) +
+      '</div>' +
+      '<p class="sheet-when sb-when">' + KC.longLabel(KC.dateKey(Date.parse(m.utc))) + ' ' + KC.timeText(m.utc) + ' (한국 시간) · ' + m.round + '라운드</p>' +
+      (KC.venueText(c.comp.id, m.home) ? '<p class="sheet-venue sb-when">경기장: ' + esc(KC.venueText(c.comp.id, m.home)) + '</p>' : '');
+  }
+
+  // 끝난 경기: 전광판, 득점 기록, 그리고 버튼으로 펼치는 두 팀 유니폼
   function openFinished(c, trigger) {
     var m = c.m, teams = c.teams, compId = c.comp.id;
     var h = teams[m.home], a = teams[m.away];
     var nameH = h ? h.name : m.home, nameA = a ? a.name : m.away;
-    var hs = m.score[0], as = m.score[1];
-    var result = hs > as ? nameH + ' 승' : hs < as ? nameA + ' 승' : '무승부';
     function side(t, id, name, label) {
       return '<div class="kit-side"><div class="kit-side-head">' + KC.badge(t) + '<span>' + esc(name) + '<small>' + label + '</small></span></div>' +
         '<div class="kit-thumbs">' + (KC.kitStrip ? KC.kitStrip(compId, id) : '') + '</div>' +
         '<button type="button" class="btn btn-ghost" data-kit-team="' + esc(compId + ':' + id) + '">' + esc(name) + ' 유니폼 크게 보기</button></div>';
     }
     var html =
-      '<h2 class="sheet-title">' + esc(nameH) + ' ' + hs + ' : ' + as + ' ' + esc(nameA) + '</h2>' +
-      '<p class="sheet-when">' + KC.longLabel(KC.dateKey(Date.parse(m.utc))) + ' ' + KC.timeText(m.utc) + ' (한국 시간) · ' + m.round + '라운드 · 종료</p>' +
-      (KC.venueText(compId, m.home) ? '<p class="sheet-venue">경기장: ' + esc(KC.venueText(compId, m.home)) + '</p>' : '') +
-      '<p class="result-line"><strong>' + esc(result) + '</strong> (' + hs + ' : ' + as + ')</p>' +
+      scoreboard(c) +
       (KC.goalsHtml ? KC.goalsHtml(c) : '') +
       // 유니폼은 처음엔 접어 두고 버튼을 눌러야 보인다 (사용자 요청 2026-12-07)
       '<button type="button" class="btn btn-ghost kit-toggle" aria-expanded="false" aria-controls="match-kits">두 팀 유니폼 보기</button>' +
@@ -296,11 +316,7 @@
     var h = teams[m.home], a = teams[m.away];
     var nameH = h ? h.name : m.home, nameA = a ? a.name : m.away;
     var html =
-      '<h2 class="sheet-title">' + esc(nameH) + ' 대 ' + esc(nameA) + '</h2>' +
-      '<p class="sheet-when">' + KC.longLabel(KC.dateKey(Date.parse(m.utc))) + ' ' + KC.timeText(m.utc) + ' (한국 시간) · ' + m.round + '라운드</p>' +
-      (KC.venueText(c.comp.id, m.home) ? '<p class="sheet-venue">경기장: ' + esc(KC.venueText(c.comp.id, m.home)) + '</p>' : '') +
-      '<div class="sheet-teams"><div>' + KC.badge(h) + '<span>' + esc(nameH) + '<small>홈</small></span></div>' +
-      '<div>' + KC.badge(a) + '<span>' + esc(nameA) + '<small>원정</small></span></div></div>' +
+      scoreboard(c) +
       '<div class="kit-links"><button type="button" class="btn btn-ghost" data-kit-team="' + esc(c.comp.id + ':' + m.home) + '">' + esc(nameH) + ' 유니폼 보기</button>' +
       '<button type="button" class="btn btn-ghost" data-kit-team="' + esc(c.comp.id + ':' + m.away) + '">' + esc(nameA) + ' 유니폼 보기</button></div>' +
       '<h3 class="sheet-h">AI 승부 예측</h3>' + KC.probHtml(p, true) +
