@@ -24,10 +24,21 @@ body {
 }
 
 .app-header {
+  position: relative;
   background: var(--primary);
   color: #fff;
   padding: 16px;
 }
+/* 화면 모드 전환 버튼 (오른쪽 위) */
+.theme-btn {
+  position: absolute; top: 12px; right: 12px;
+  min-height: 44px; padding: 0 12px; border-radius: 22px;
+  border: 1px solid rgba(255,255,255,.55); background: rgba(255,255,255,.14); color: #fff;
+  font: inherit; font-size: 16px; cursor: pointer;
+}
+.theme-btn:active { background: rgba(255,255,255,.28); }
+.app-header .app-title { padding-right: 120px; }
+.app-header .app-desc { margin-top: 8px; }   /* 오른쪽 위 버튼과 겹치지 않게 */
 .app-title { margin: 0; font-size: 22px; }
 .app-desc { margin: 4px 0 0; font-size: 16px; opacity: .92; }
 
@@ -510,3 +521,39 @@ body.sheet-open { overflow: hidden; }
 .lu-evkey b { font-size: 9px; color: #fff; background: #1f6feb; border-radius: 3px; padding: 0 2px; }
 .lu-evkey .lu-i.og { font-size: 12px; }
 .lu-evkey span { white-space: nowrap; }
+
+/* ===== 다크 모드 (눈이 편하게) ===== */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12161c;
+  --card: #1c222b;
+  --text: #e6eaf0;
+  --muted: #a3adba;
+  --primary: #2f9a5b;  /* 흰 글자 버튼과 어두운 배경 위 글자 모두 읽히는 중간 초록 */
+  --border: #303844;
+  --line: #303844;
+}
+html[data-theme="dark"] .app-header { background: #0f2a1b; }
+/* 선택된 칩·날짜: 흰 글자가 잘 보이게 조금 어두운 초록 */
+html[data-theme="dark"] .chip.active,
+html[data-theme="dark"] .day.active { background: #237a47; border-color: #237a47; }
+html[data-theme="dark"] .match.clickable:active, html[data-theme="dark"] .pick:active { background: #22302a; }
+html[data-theme="dark"] .t-h { color: #4cc27a; }
+html[data-theme="dark"] .t-d { color: #a3adba; }
+html[data-theme="dark"] .t-a { color: #7fa8ea; }
+html[data-theme="dark"] .picks,
+html[data-theme="dark"] .feat,
+html[data-theme="dark"] .team-pick.on { background: #18301f; border-color: #2d5a3c; }
+html[data-theme="dark"] .tag-done { background: #18301f; }
+html[data-theme="dark"] .tag-stale { background: #3a2c10; color: #f3c56b; }
+html[data-theme="dark"] .st-row.mine { background: #3a3110; }
+html[data-theme="dark"] .st-row.clickable:active { background: #262e39; }
+html[data-theme="dark"] .match.focus { background: #18301f; }
+html[data-theme="dark"] .md-tab.on { box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+html[data-theme="dark"] .sheet-back { background: rgba(0,0,0,.65); }
+html[data-theme="dark"] .gm-pick.on,
+html[data-theme="dark"] .gm-order li { background: #18301f; }
+html[data-theme="dark"] .gm-warn { background: #3a2c10; color: #f3c56b; }
+html[data-theme="dark"] .gm-best { background: #3a3110; }
+html[data-theme="dark"] .data-note { background: #232a34; }
+html[data-theme="dark"] .gm-chip { background: #18301f; }
