@@ -1,0 +1,226 @@
+# -*- coding: utf-8 -*-
+"""끝난 경기의 라인업·경기 기록 수집 스크립트 (개발·자동화용, 배포물에 포함되지 않음).
+
+출처: dave.sport 프리미어리그 매치 센터 (경기별 공개 페이지, robots.txt 허용 경로).
+결과: data/epl/match_details.js  (앱은 이 파일만 읽고, 실행 중 외부를 부르지 않는다)
+
+    python -X utf8 -I tools/fetch_match_details.py          # 아직 없는 경기만
+    python -X utf8 -I tools/fetch_match_details.py --all    # 끝난 경기 전부 다시
+
+안전 규칙
+- 페이지 점수가 우리 데이터 점수와 다르거나, 선발이 11명이 아니거나, 포메이션 합이 안 맞으면 그 경기는 쓰지 않는다.
+- 요청 사이 1.5초 쉼, 이미 받은 경기는 다시 받지 않음(--all 제외), 이전 기록은 지우지 않음.
+- 선수 이름은 우리 선수단에서 같은 팀·같은 등번호이고 성이 맞을 때만 한글 이름으로 바꾸고, 아니면 페이지 표기 그대로.
+"""
+import html
+import json
+import re
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EPL = ROOT / "data" / "epl"
+OUT = EPL / "match_details.js"
+SEASON = "2026-27"
+UA = "kickoff-student-project/1.0 (https://github.com/junsub0111-create/kickoff)"
+BASE = "https://dave.sport/football/premier-league/%s/match/%s-vs-%s/"
+
+# 우리 팀 id → dave.sport 주소에 쓰는 이름
+SLUG = {
+    "brighton-and-hove-albion": "brighton", "coventry-city": "coventry", "hull-city": "hull",
+    "ipswich-town": "ipswich", "leeds-united": "leeds", "manchester-city": "man-city",
+    "manchester-united": "man-utd", "newcastle-united": "newcastle", "tottenham-hotspur": "tottenham",
+}
+
+# 경기 기록 이름 (페이지 영어 → 앱 한국어), 이 순서로 보여 준다
+STAT_KO = [
+    ("Possession", "점유율"), ("Expected goals (xG)", "기대 득점(xG)"), ("Shots", "슈팅"),
+    ("Shots on target", "유효 슈팅"), ("Big chances", "결정적 기회"), ("Corners", "코너킥"),
+    ("Passes", "패스"), ("Pass accuracy", "패스 성공률(%)"), ("Tackles", "태클"), ("Saves", "선방"),
+    ("Fouls", "파울"), ("Offsides", "오프사이드"), ("Yellow cards", "경고"), ("Red cards", "퇴장"),
+]
+
+
+def load_js(path, key):
+    text = path.read_text(encoding="utf-8")
+    return json.loads(re.search(re.escape(key) + r" = (.*);\s*$", text, re.S).group(1))
+
+
+def fold(s):
+    s = s.replace("ø", "o").replace("Ø", "O").replace("ł", "l").replace("ß", "ss")
+    s = unicodedata.normalize("NFKD", s)
+    return "".join(c for c in s if not unicodedata.combining(c)).lower()
+
+
+def text(s):
+    return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
+
+
+def num(s):
+    s = s.replace("%", "").strip()
+    try:
+        return int(s)
+    except ValueError:
+        return float(s)
+
+
+def get(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def parse(page):
+    """페이지 → (점수, {home, away: {formation, start[[no,name]], subs[[no,name,min]]}}, stats[[영문,홈,원정]])"""
+    m = re.search(r'class="mh-score"[^>]*><span>(\d+)</span><i>-</i><span>(\d+)</span>', page)
+    score = [int(m.group(1)), int(m.group(2))] if m else None
+    sides = {}
+    for side in ("home", "away"):
+        a = page.find("mh-pitch__half--" + side)
+        if a < 0:
+            return score, None, []
+        b = page.find("mh-pitch__half--away", a + 10) if side == "home" else page.find("mh-two mh-bench", a)
+        block = page[a:b if b > 0 else a + 20000]
+        form = re.search(r'mh-pitch__team"><b>[^<]*</b><span>([^<]*)</span>', block)
+        start = []
+        for row in re.findall(r'<ol class="mh-pitch__row">(.*?)</ol>', block, re.S):
+            for li in re.findall(r'<li class="mh-pl">(.*?)</li>', row, re.S):
+                no = re.search(r'mh-pl__no">(\d+)', li)
+                nm = re.search(r'mh-pl__n">([^<]+)', li)
+                if no and nm:
+                    start.append([int(no.group(1)), html.unescape(nm.group(1)).strip()])
+        sides[side] = {"formation": form.group(1).strip() if form else "", "start": start, "subs": []}
+    bench = re.findall(r'<ol class="mh-players mh-players--subs">(.*?)</ol>', page, re.S)
+    for side, blk in zip(("home", "away"), bench[:2]):
+        for li in re.findall(r'<li class="is-on">(.*?)</li>', blk, re.S):
+            no = re.search(r'mh-no">(\d+)', li)
+            nm = re.findall(r"<span>([^<]+)</span>", li)
+            on = re.search(r"mh-on\">↑([\d+]+)'", li)
+            if no and nm:
+                sides[side]["subs"].append([int(no.group(1)), html.unescape(nm[-1]).strip(), on.group(1) if on else ""])
+    stats = []
+    poss = re.search(r'mh-poss__l"><b>(\d+)%</b><span>Possession</span><b>(\d+)%</b>', page)
+    if poss:
+        stats.append(["Possession", int(poss.group(1)), int(poss.group(2))])
+    first = page.find("mh-stats")
+    seen = set()
+    for v1, lab, v2 in re.findall(r'<span class="mh-st__v[^"]*">([^<]+)</span><span class="mh-st__l">([^<]+)</span><span class="mh-st__v[^"]*">([^<]+)</span>', page[first:] if first >= 0 else ""):
+        lab = html.unescape(lab).strip()
+        if lab in seen:
+            continue  # 같은 표가 페이지에 두 번 나온다
+        seen.add(lab)
+        try:
+            stats.append([lab, num(v1), num(v2)])
+        except ValueError:
+            pass
+    return score, sides, stats
+
+
+def main():
+    redo = "--all" in sys.argv
+    teams = {t["id"]: t for t in load_js(EPL / "teams.js", "window.DATA.epl.teams")}
+    matches = load_js(EPL / "matches.js", "window.DATA.epl.matches")
+    players = load_js(EPL / "players.js", "window.DATA.epl.players")
+    try:
+        old = load_js(OUT, "window.DATA.epl.details") if OUT.exists() else {}
+    except (ValueError, AttributeError):
+        old = {}  # 손으로 적던 시절의 파일(주석 포함)은 JSON이 아니라서 새로 만든다
+
+    def korean(team, no, shown):
+        """같은 팀·같은 등번호이고 이름 단어가 하나라도 겹치면(성, 또는 "Gabriel"처럼 한 단어 이름) 한글 이름,
+        아니면 성이 맞는 선수가 한 명뿐일 때 그 이름, 그래도 없으면 페이지 표기 그대로"""
+        shown = html.unescape(html.unescape(shown))
+        words = [w for w in re.split(r"[\s.]+", fold(shown)) if len(w) > 1]
+        last = words[-1] if words else ""
+        tp = [p for p in players if p["teamId"] == team]
+        for p in tp:
+            if p.get("no") == no and set(words) & set(fold(p["name"]).split()):
+                return p.get("ko") or p["name"]
+        same = [p for p in tp if fold(p["name"]).split()[-1] == last]
+        if len(same) == 1:
+            return same[0].get("ko") or same[0]["name"]
+        return shown
+
+    if "--remap" in sys.argv:  # 내려받지 않고, 이미 모은 기록의 영어 이름만 다시 한글로 맞춰 본다
+        by_id = {m["id"]: m for m in matches}
+        for mid, v in old.items():
+            for s, team in (("home", by_id[mid]["home"]), ("away", by_id[mid]["away"])):
+                for p in v[s]["start"] + v[s]["subs"]:
+                    if re.search("[A-Za-z&]", p[1]):
+                        p[1] = korean(team, p[0], p[1])
+        todo = []
+        print("이름 다시 맞추기만 해요")
+
+    if "--remap" not in sys.argv:
+        todo = [m for m in matches if m["season"] == SEASON and m["status"] == "finished" and m.get("score")
+                and (redo or m["id"] not in old)]
+    print("받을 경기 %d개 (이미 있는 경기 %d개)" % (len(todo), len(old)))
+    found, skipped, failed = {}, [], []
+    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    for i, m in enumerate(todo):
+        url = BASE % (SEASON, SLUG.get(m["home"], m["home"]), SLUG.get(m["away"], m["away"]))
+        if i:
+            time.sleep(1.5)
+        try:
+            page = get(url)
+        except (urllib.error.URLError, OSError) as e:
+            failed.append("%s (%s)" % (m["id"], getattr(e, "code", e)))
+            continue
+        score, sides, stats = parse(page)
+        problem = None
+        if score != m["score"]:
+            problem = "점수 다름 %s vs 우리 %s" % (score, m["score"])
+        elif not sides:
+            problem = "라인업 없음"
+        else:
+            for s in ("home", "away"):
+                st, f = sides[s]["start"], [int(x) for x in sides[s]["formation"].split("-") if x.isdigit()]
+                if len(st) != 11 or sum(f) != 10:
+                    problem = "%s 선발 %d명/포메이션 %s" % (s, len(st), sides[s]["formation"])
+        if problem:
+            skipped.append("%s: %s" % (m["id"], problem))
+            continue
+        for s, team in (("home", m["home"]), ("away", m["away"])):
+            sides[s]["subs"].sort(key=lambda p: sum(int(x) for x in p[2].split("+")) if p[2] else 999)
+            for p in sides[s]["start"] + sides[s]["subs"]:
+                p[1] = korean(team, p[0], p[1])
+        ko = dict(STAT_KO)
+        order = {k: n for n, (k, _) in enumerate(STAT_KO)}
+        st = [[ko[k], a, b] for k, a, b in stats if k in ko and not (k == "Red cards" and a == 0 and b == 0)]
+        st.sort(key=lambda r: order[[k for k, v in STAT_KO if v == r[0]][0]])
+        found[m["id"]] = {"src": "dave.sport 매치 센터 (%s 확인)" % today, "home": sides["home"], "away": sides["away"], "stats": st}
+        print("  %s %s-%s 완료" % (m["id"], m["home"], m["away"]))
+
+    merged = dict(old)
+    merged.update(found)
+    if "--remap" in sys.argv:
+        old = {}  # 이름을 고쳤으니 항상 새로 쓴다
+    print("이번에 받은 경기 %d개, 전체 %d개" % (len(found), len(merged)))
+    if skipped:
+        print("검사에 걸려 건너뛴 경기 %d개:" % len(skipped))
+        for s in skipped[:20]:
+            print("  -", s)
+    if failed:
+        print("페이지를 못 받은 경기 %d개: %s" % (len(failed), failed[:10]))
+    if merged == old:
+        print("바뀐 게 없어서 파일을 쓰지 않았어요.")
+        return
+    body = ",\n".join('  "%s": %s' % (k, json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in sorted(merged.items()))
+    OUT.write_text(
+        "// 자동 생성 파일 (tools/fetch_match_details.py). 직접 고치지 마세요.\n"
+        "// 출처: dave.sport 프리미어리그 매치 센터 (경기별 공개 페이지). 점수가 우리 데이터와 같은 경기만 담았어요.\n"
+        "// 형식: 경기 id → {src, home/away: {formation, start: [[등번호, 이름]...] (골키퍼→수비→미드→공격, 줄마다 왼쪽→오른쪽),\n"
+        "//        subs: [[등번호, 이름, 들어온 분]...]}, stats: [[항목, 홈, 원정]...]}\n"
+        "// 이름은 우리 선수단과 등번호·성이 맞으면 한글, 아니면 페이지 표기. 빈 이름(\"\")이면 앱이 등번호로 찾아요.\n"
+        "window.DATA = window.DATA || {};\nwindow.DATA.epl = window.DATA.epl || {};\n"
+        "window.DATA.epl.details = {\n%s\n};\n" % body, encoding="utf-8")
+    print("match_details.js를 썼어요")
+
+
+if __name__ == "__main__":
+    main()
