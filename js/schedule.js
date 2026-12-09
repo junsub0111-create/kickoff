@@ -147,6 +147,28 @@
       '<p class="picks-sub">누가 이길지 가장 알 수 없는 경기예요.</p><ul class="pick-list">' + items + '</ul></section>';
   }
 
+  // ---------- AI 예측 적중률 (경기 전 예측 기록으로 계산) ----------
+  function accHtml() {
+    var list = visible().filter(function (m) { return m.status === 'finished' && m.score; });
+    var r = KC.accuracyOf(list);
+    if (!r.n) return '';
+    function pc(x) { return Math.round(x * 100 / r.n); }
+    // 최근 30경기
+    var withPre = list.filter(function (m) { return KC.preOf(m); })
+      .sort(function (a, b) { return a.utc < b.utc ? -1 : 1; });
+    var recent = KC.accuracyOf(withPre.slice(-30));
+    return '<details class="acc"' + (state.accOpen ? ' open' : '') + '><summary><span class="acc-title">🤖 AI 예측 적중률' + (state.onlyFav ? ' (내 팀 경기)' : '') + '</span>' +
+      '<span class="acc-big">' + pc(r.hit) + '%</span><span class="acc-sub">' + r.n + '경기 중 ' + r.hit + '경기 적중 · 자세히</span></summary>' +
+      '<ul class="ts-cards">' +
+      '<li><b>' + pc(r.hit) + '%</b><span>승·무·패 적중</span></li>' +
+      '<li><b>' + r.exact + '경기</b><span>스코어까지 적중 (' + pc(r.exact) + '%)</span></li>' +
+      (recent.n ? '<li><b>' + Math.round(recent.hit * 100 / recent.n) + '%</b><span>최근 ' + recent.n + '경기 적중</span></li>' : '') +
+      '<li><b>' + pc(r.homeWins) + '%</b><span>비교: 항상 홈승을 찍으면</span></li>' +
+      '<li><b>33%</b><span>비교: 아무렇게나 찍으면</span></li></ul>' +
+      '<p class="data-note">이번 시즌 끝난 경기마다, <strong>그 경기 전날까지의 결과만으로</strong> 학습한 모델이 낸 예측을 실제 결과와 비교했어요. ' +
+      '가장 확률이 높은 결과(홈승·무승부·원정승)가 맞으면 적중이에요. 끝난 경기 카드에서도 경기별 적중 여부를 볼 수 있어요.</p></details>';
+  }
+
   // ---------- 그리기 ----------
   function nextMatchDate(from) {
     var ks = Object.keys(state.byDate).sort().filter(function (k) { return k > from; });
@@ -205,7 +227,7 @@
     var oldStrip = body().querySelector('.day-strip');
     var oldLeft = oldStrip ? oldStrip.scrollLeft : null;
 
-    body().innerHTML = picksHtml() +
+    body().innerHTML = picksHtml() + accHtml() +
       '<div class="day-strip" role="tablist" aria-label="날짜 선택">' + strip + '</div>' +
       '<div class="day-head"><h2 class="day-title">' + longLabel(state.date) + '<small> · 경기 ' + list.length + '개' +
       (state.onlyFav ? ' (내 팀)' : '') + '</small></h2>' +
@@ -213,6 +235,8 @@
       ' aria-label="오늘 경기 보기">오늘</button></div>' + main + footHtml();
 
     var stripEl = body().querySelector('.day-strip');
+    var accEl = body().querySelector('.acc');  // 날짜를 바꿔 다시 그려도 펼친 상태를 유지
+    if (accEl) accEl.addEventListener('toggle', function () { state.accOpen = accEl.open; });
     stripEl.addEventListener('click', function (e) {
       var b = e.target.closest('[data-date]');
       if (b) moveTo(b.dataset.date);

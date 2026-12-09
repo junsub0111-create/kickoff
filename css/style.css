@@ -625,3 +625,17 @@ html[data-theme="dark"] .ts-table .neg { color: #ff7b72; }
 .lb-n { font-size: 16px; white-space: nowrap; }
 .lb-src { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
 .lb-more summary { min-height: 44px; display: flex; align-items: center; font-size: 16px; font-weight: 700; color: var(--primary); cursor: pointer; }
+
+/* AI 예측 적중률 */
+.pre-line { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding: 6px 10px; border-radius: 10px; font-size: 14px; background: var(--chip, rgba(127,127,127,.08)); }
+.pre-line b { font-weight: 800; }
+.pre-line.hit .pre-mark { color: var(--primary); font-weight: 700; }
+.pre-line.miss .pre-mark { color: var(--muted); font-weight: 700; }
+.acc { margin: 12px 0; border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 0 14px; }
+.acc summary { min-height: 56px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; padding: 10px 0; cursor: pointer; list-style: none; }
+.acc summary::-webkit-details-marker { display: none; }
+.acc-title { font-size: 16px; font-weight: 800; }
+.acc-big { grid-row: 1 / 3; grid-column: 2; font-size: 28px; font-weight: 900; color: var(--primary); }
+.acc-sub { font-size: 14px; color: var(--muted); }
+.acc[open] summary { border-bottom: 1px solid var(--border); }
+.acc .ts-cards { margin: 12px 0 4px; }

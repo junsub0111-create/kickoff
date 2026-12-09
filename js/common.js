@@ -151,6 +151,41 @@
     return c && window.Predict ? window.Predict.match(c.comp.id, m.home, m.away) : null;
   };
 
+  // ---------- 경기 전 예측 기록과 적중률 ----------
+  // data/model.js의 pre: 이번 시즌 끝난 경기마다 '그 경기 날 이전 결과만'으로 학습한 모델이 낸 예측.
+  // (결과를 이미 본 지금 모델로 지난 경기를 맞히면 적중률이 부풀려지므로 따로 남겨 둔 것을 쓴다)
+  var OUT_NAME = ['홈승', '무승부', '원정승'];
+  KC.preOf = function (m) {
+    var c = index[m.id];
+    var md = c && window.DATA.model && window.DATA.model[c.comp.id];
+    var v = md && md.pre && md.pre[m.id];
+    if (!v || !(m.status === 'finished' && m.score)) return null;
+    var pick = v[0] >= v[1] && v[0] >= v[2] ? 0 : (v[2] >= v[1] ? 2 : 1);
+    var real = m.score[0] > m.score[1] ? 0 : m.score[0] === m.score[1] ? 1 : 2;
+    return { home: v[0], draw: v[1], away: v[2], score: [v[3], v[4]], pick: pick, real: real,
+      hit: pick === real, exact: v[3] === m.score[0] && v[4] === m.score[1],
+      pickName: OUT_NAME[pick], realName: OUT_NAME[real] };
+  };
+  // 경기 목록의 적중 요약 {n, hit, exact, homeWins}
+  KC.accuracyOf = function (matches) {
+    var r = { n: 0, hit: 0, exact: 0, homeWins: 0 };
+    matches.forEach(function (m) {
+      var p = KC.preOf(m);
+      if (!p) return;
+      r.n++;
+      if (p.hit) r.hit++;
+      if (p.exact) r.exact++;
+      if (p.real === 0) r.homeWins++;
+    });
+    return r;
+  };
+  // 경기 카드·결과 화면의 한 줄: "AI 예측 홈승 52% → 적중"
+  KC.preLine = function (p) {
+    var pct = Math.round([p.home, p.draw, p.away][p.pick] * 100);
+    return '<div class="pre-line ' + (p.hit ? 'hit' : 'miss') + '"><span>경기 전 AI 예측 <b>' + p.pickName + ' ' + pct + '%</b></span>' +
+      '<span class="pre-mark">' + (p.hit ? '✅ 적중' : '❌ 빗나감') + (p.exact ? ' · 스코어까지' : '') + '</span></div>';
+  };
+
   // 홈승/무/원정승 확률 막대
   KC.probHtml = function (p, big) {
     var h = Math.round(p.home * 100), d = Math.round(p.draw * 100), a = 100 - h - d;
@@ -204,6 +239,7 @@
           (venue ? '<div class="venue">' + esc(venue) + '</div>' : '') + '</div>' +
         (status ? '<div class="match-status">' + status + '</div>' : '') +
       '</div>' + (pred ? KC.probHtml(pred, false) : '') +
+      (finished && KC.preOf(m) ? KC.preLine(KC.preOf(m)) : '') +
       (finished ? '<div class="match-hint">눌러서 경기 결과 보기</div>' : '') + '</li>';
   };
 
@@ -433,9 +469,14 @@
         '<div class="kit-thumbs">' + (KC.kitStrip ? KC.kitStrip(compId, id) : '') + '</div>' +
         '<button type="button" class="btn btn-ghost" data-kit-team="' + esc(compId + ':' + id) + '">' + esc(name) + ' 유니폼 크게 보기</button></div>';
     }
+    var pre = KC.preOf(m);
+    var preHtml = pre ? '<h3 class="sheet-h">경기 전 AI 예측</h3>' + KC.probHtml(pre, true) +
+      '<div class="xscore"><span class="xscore-label">예상 스코어 → 실제</span><strong>' + pre.score[0] + ' : ' + pre.score[1] +
+      ' → ' + m.score[0] + ' : ' + m.score[1] + '</strong></div>' + KC.preLine(pre) +
+      '<p class="disclaimer">이 경기 전날까지의 결과만으로 학습한 모델이 낸 예측이에요.</p>' : '';
     var html =
       scoreboard(c) +
-      detailTabs(c) +
+      detailTabs(c) + preHtml +
       // 유니폼은 처음엔 접어 두고 버튼을 눌러야 보인다 (사용자 요청 2026-12-07)
       '<button type="button" class="btn btn-ghost kit-toggle" aria-expanded="false" aria-controls="match-kits">두 팀 유니폼 보기</button>' +
       '<div id="match-kits" hidden>' +

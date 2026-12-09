@@ -14,6 +14,9 @@
 
 실행: python -I tools/train_model.py
 결과: data/model.js
+경기 전 예측 기록(pre): 이번 시즌 끝난 경기마다 '그 경기 날 이전 결과만'으로 학습한 모델의 예측을 남긴다.
+      앱은 이것으로 AI 예측 적중률을 보여 준다(이미 결과를 본 최종 모델로 지난 경기를 맞히는 건 반칙이라서).
+      한 번 계산한 경기는 다음 실행 때 그대로 재사용한다(그 경기 전 데이터는 바뀌지 않으므로).
 검증: 학습에서 최근 경기를 빼고(시간 순서 유지, 구간마다 다시 학습) 예측한 뒤,
       '시즌 변화 없는 모델', '항상 홈승', '과거 비율만 쓰는 예측'과 비교한다.
 """
@@ -149,6 +152,43 @@ def predict(params, h, a, season):
     return poisson_probs(lh, la)
 
 
+def best_score(params, h, a, season):
+    """가장 나올 법한 스코어 (앱의 예상 스코어와 같은 방식)."""
+    ah, dh = strength(params, h, season)
+    aa, da = strength(params, a, season)
+    lh = math.exp(params["mu"] + params["home"] + ah - da)
+    la = math.exp(params["mu"] + aa - dh)
+    best, sc = -1.0, (1, 1)
+    for i in range(MAX_GOALS + 1):
+        for j in range(MAX_GOALS + 1):
+            p = math.exp(-lh) * lh ** i / math.factorial(i) * math.exp(-la) * la ** j / math.factorial(j)
+            if p > best:
+                best, sc = p, (i, j)
+    return sc
+
+
+def pre_match(fin, rows, team_ids, latest, hl, reg_s, old):
+    """이번 시즌 끝난 경기마다, 그 경기 날짜 이전 경기만으로 학습해 예측한 값 {id: [홈, 무, 원정, 예상홈골, 예상원정골]}."""
+    out, todo = {}, {}
+    for m, r in zip(fin, rows):
+        if m["season"] != latest:
+            continue
+        if m["id"] in old:
+            out[m["id"]] = old[m["id"]]
+        else:
+            todo.setdefault(r[0], []).append((m, r))
+    for day in sorted(todo):
+        train = [r for r in rows if r[0] < day]
+        params = fit(train, team_ids, hl, reg_s)
+        for m, r in todo[day]:
+            ph, pd, pa = predict(params, r[1], r[2], r[5])
+            sh, sa = best_score(params, r[1], r[2], r[5])
+            out[m["id"]] = [round(ph, 4), round(pd, 4), round(pa, 4), sh, sa]
+    print("경기 전 예측 기록: %d경기 (새로 계산 %d경기, 학습 %d번)" % (
+        len(out), sum(len(v) for v in todo.values()), len(todo)))
+    return out
+
+
 # ---------- 평가 ----------
 def outcome(hg, ag):
     return 0 if hg > ag else (1 if hg == ag else 2)
@@ -247,7 +287,15 @@ def main():
         a2, l2, _ = score_probs(r2)
         print("  %-16s 정확도 %5.1f%%  로그손실 %.4f" % (label(rs), a2 * 100, l2))
 
-    # 3) 전체 경기로 최종 학습 후 저장 (가장 최근 시즌 기준 능력치)
+    # 3) 이번 시즌 경기 전 예측 기록 (예전에 계산한 것은 재사용)
+    old_pre = {}
+    try:
+        old_pre = load_js(ROOT / "data" / "model.js", "window.DATA.model")[COMP].get("pre", {})
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    pre = pre_match(fin, rows, team_ids, latest, hl, reg_s, old_pre)
+
+    # 4) 전체 경기로 최종 학습 후 저장 (가장 최근 시즌 기준 능력치)
     final = fit(rows, team_ids, hl, reg_s)
     cnt, cur_cnt = {}, {}
     for r in rows:
@@ -268,12 +316,14 @@ def main():
                        "noSeasonLogLoss": round(oll, 4),
                        "baseAccuracy": round(hacc, 4), "baseLogLoss": round(bll, 4)},
         "teams": tm,
+        "pre": pre,
     }
     text = json.dumps({COMP: out}, ensure_ascii=False, separators=(",", ":"))
     (ROOT / "data" / "model.js").write_text(
         "// 자동 생성 파일 (tools/train_model.py). 직접 고치지 마세요.\n"
         "// 팀별 공격력(att)·수비력(def): 클수록 좋음. 0이 리그 평균. 가장 최근 시즌 변화까지 반영한 값.\n"
         "// n: 학습에 쓴 경기 수, nCur: 그중 이번 시즌 경기 수\n"
+        "// pre: 이번 시즌 끝난 경기의 경기 전 예측 {경기id: [홈승, 무, 원정승 확률, 예상 홈골, 예상 원정골]} (그 날 이전 결과만으로 학습)\n"
         "window.DATA = window.DATA || {};\n"
         "window.DATA.model = %s;\n" % text, encoding="utf-8")
     print("\ndata/model.js 저장 완료 (학습 경기 %d개)" % len(rows))
