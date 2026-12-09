@@ -43,7 +43,7 @@ jobs:
         continue-on-error: true
         run: python -X utf8 -I tools/fetch_match_details.py
 
-      # 팀별 뉴스 제목·링크(BBC Sport 팀 RSS). 실패해도 계속한다.
+      # 팀별 뉴스 제목·링크(한국: 구글 뉴스 검색 RSS, 해외: BBC Sport 팀 RSS). 실패해도 계속한다.
       - name: 팀 뉴스 수집
         continue-on-error: true
         run: python -X utf8 -I tools/fetch_team_news.py

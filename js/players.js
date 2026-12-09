@@ -417,15 +417,24 @@
       }).join('') + '</ol>';
   }
 
-  // ---------- 팀 뉴스: BBC Sport 팀 RSS를 자동 갱신 때 받아 둔 제목·링크 (앱은 불러오지 않고 링크만) ----------
+  // ---------- 팀 뉴스: 자동 갱신 때 받아 둔 제목·링크 (앱은 불러오지 않고 링크만) ----------
+  // 한국 뉴스(구글 뉴스 검색으로 모은 국내 언론사 기사)를 먼저, 해외 뉴스(BBC Sport)를 그다음에 보여 준다.
   function newsHtml(teamId) {
     var list = (((window.DATA[st.compId] || {}).news) || {})[teamId] || [];
     if (!list.length) return '<p class="goals-none">이 팀의 뉴스가 아직 없어요.</p>';
-    return '<ul class="news-list">' + list.map(function (n) {
-      var when = n.utc ? KC.longLabel(KC.dateKey(Date.parse(n.utc))) + ' ' + KC.timeText(n.utc) : '';
-      return '<li><a class="news-item" href="' + esc(n.u) + '" target="_blank" rel="noopener noreferrer">' +
-        '<span class="news-t" lang="en">' + esc(n.t) + '</span><span class="news-w">' + esc(when) + ' · BBC Sport ↗</span></a></li>';
-    }).join('') + '</ul><p class="goals-src">뉴스 출처: BBC Sport (영어 기사). 제목을 누르면 기사 페이지로 이동해요.</p>';
+    var ko = list.filter(function (n) { return n.l === 'ko'; });
+    var en = list.filter(function (n) { return n.l !== 'ko'; });
+    function items(arr, lang) {
+      return '<ul class="news-list">' + arr.map(function (n) {
+        var when = n.utc ? KC.longLabel(KC.dateKey(Date.parse(n.utc))) + ' ' + KC.timeText(n.utc) : '';
+        return '<li><a class="news-item" href="' + esc(n.u) + '" target="_blank" rel="noopener noreferrer">' +
+          '<span class="news-t" lang="' + lang + '">' + esc(n.t) + '</span><span class="news-w">' + esc(when) + ' · ' + esc(n.s || 'BBC Sport') + ' ↗</span></a></li>';
+      }).join('') + '</ul>';
+    }
+    return '<h3 class="sheet-h">한국 뉴스</h3>' +
+      (ko.length ? items(ko, 'ko') : '<p class="goals-none">최근 2주 동안 이 팀의 한국 기사를 찾지 못했어요. 아래 해외 뉴스를 확인해 보세요.</p>') +
+      (en.length ? '<h3 class="sheet-h">해외 뉴스 <span class="news-sub">BBC Sport · 영어</span></h3>' + items(en, 'en') : '') +
+      '<p class="goals-src">한국 뉴스는 구글 뉴스 검색으로 모은 각 언론사 기사, 해외 뉴스는 BBC Sport 기사예요. 제목을 누르면 기사 페이지로 이동해요.</p>';
   }
 
   function fillFilters() {

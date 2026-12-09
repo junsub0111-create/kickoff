@@ -612,3 +612,4 @@ html[data-theme="dark"] .ts-table .neg { color: #ff7b72; }
 .news-item:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
 .news-t { font-size: 16px; font-weight: 700; line-height: 1.35; }
 .news-w { font-size: 13px; color: var(--muted); }
+.news-sub { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
