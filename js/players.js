@@ -34,7 +34,7 @@
       return CHO[Math.floor(i / 588)] + JUNG[Math.floor((i % 588) / 28)] + JONG[i % 28];
     });
   }
-  // 영문 표기 차이를 줄이는 대충의 통일 (살라 ≈ Salah, 호날두 ≈ Ronaldo 등)
+  // 영문 표기 차이를 줄이는 대충의 통일 (사카 ≈ Saka, 호날두 ≈ Ronaldo 등)
   // r/l, p/f/v/b 같은 한글로 구분이 안 되는 소리는 한 글자로 합친다.
   function unify(s) {
     return s.replace(/ph/g, 'f').replace(/ck|c(?=[aouk])/g, 'k').replace(/q/g, 'k').replace(/w/g, 'u')
@@ -96,6 +96,9 @@
   }
 
   // ---------- 검색 ----------
+  // 같은 선수를 언론마다 다르게 적는 한글 표기 → 데이터 표기
+  var KO_SPELL = [[/[반판]\s*[데다]이크/g, '반 다이크'], [/데이크/g, '다이크']];
+
   function filtered() {
     return st.players.filter(function (p) {
       return (!st.team || p.team === st.team) && (!st.pos || p.pos === st.pos);
@@ -109,6 +112,8 @@
       return { mode: 'list', exact: base.slice().sort(byName), fuzzy: [], suggest: null };
     }
     var heavy = /[가-힣]/.test(qs);
+    // 한글 표기가 여러 가지로 쓰이는 이름 맞추기 (예: 반데이크·판데이크 → 데이터의 '반 다이크')
+    KO_SPELL.forEach(function (x) { qs = qs.replace(x[0], x[1]); });
     var q = prep(qs, heavy);
     q.heavy = heavy;
     q.kor = qs.replace(/\s+/g, '');
@@ -157,7 +162,7 @@
       '<div id="tm-body"></div></div>' +
       '<div id="pl-wrap"><div class="pl-controls">' +
       '<label class="pl-search"><span class="sr-only">선수 이름 검색</span>' +
-      '<input id="pl-q" type="search" inputmode="search" autocomplete="off" placeholder="선수 이름 검색 (예: Salah, 살라)"></label>' +
+      '<input id="pl-q" type="search" inputmode="search" autocomplete="off" placeholder="선수 이름 검색 (예: Van Dijk, 반데이크)"></label>' +
       '<div class="pl-filter"><label for="pl-team" class="sr-only">팀</label><select id="pl-team"></select></div>' +
       '<div class="comp-chips" id="pl-pos" role="group" aria-label="포지션"></div></div>' +
       '<div id="pl-body"></div></div>';
@@ -521,7 +526,7 @@
         html += '<p>혹시 <strong>' + esc(r.suggest.name) + '</strong> 선수인가요?</p>' +
           '<button type="button" class="btn" data-suggest="' + esc(r.suggest.name) + '">' + esc(r.suggest.name) + ' 검색</button> ';
       } else {
-        html += '<p>이름의 일부만 입력해 보세요. 영문(Salah)이나 한글(살라) 모두 돼요.</p>';
+        html += '<p>이름의 일부만 입력해 보세요. 영문(Van Dijk)이나 한글(반데이크) 모두 돼요.</p>';
       }
       if (st.team || st.pos) html += '<button type="button" class="btn btn-ghost" id="pl-reset">필터 풀기</button>';
       html += '</div>';
