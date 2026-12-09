@@ -1,5 +1,6 @@
 // 순위 탭: 끝난 경기 결과로 승점·득실차·득점·최근 5경기를 계산해 순위표를 만든다.
 // 정렬 기준: 승점 → 득실차 → 다득점 → 팀 이름. 내 팀은 강조 표시한다.
+// 순위표 아래에 리그 득점·어시스트 순위(5등까지, 동점은 같은 등수)를 보여 준다.
 (function () {
   'use strict';
 
@@ -81,6 +82,72 @@
     });
   }
 
+  // ---------- 리그 개인 순위: 득점(위키백과 득점 기록)·어시스트(경기 상세 라인업 이벤트) ----------
+  // 동점자는 같은 등수, 다음 등수는 1만 늘린다(dense rank: 1,1,2,3...). 5등까지 모두 보여 준다.
+  var LB_MAX_RANK = 5;
+  var LB_SHOW = 10;
+  function denseTop(counts) {
+    var arr = Object.keys(counts).map(function (k) { return counts[k]; })
+      .sort(function (x, y) { return y.n - x.n || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0); });
+    var out = [], rank = 0, prev = null;
+    for (var i = 0; i < arr.length; i++) {
+      if (arr[i].n !== prev) { rank++; prev = arr[i].n; }
+      if (rank > LB_MAX_RANK) break;
+      arr[i].rank = rank;
+      out.push(arr[i]);
+    }
+    return out;
+  }
+  function leadersHtml(d, fin) {
+    var src = window.DATA[d.comp.id] || {};
+    var goals = src.goals || {}, det = src.details || {};
+    var sc = {}, as = {}, gGames = 0, aGames = 0;
+    function add(o, name, team) {
+      var k = team + '|' + name;
+      (o[k] = o[k] || { name: name, team: team, n: 0 }).n++;
+    }
+    fin.forEach(function (m) {
+      if (goals[m.id]) {
+        gGames++;
+        goals[m.id].forEach(function (g) {
+          if (g.k === 'og') return; // 자책골은 개인 득점에서 뺀다
+          add(sc, g.ko || g.n, g.s === 0 ? m.home : m.away);
+        });
+      }
+      var dm = det[m.id];
+      if (dm && dm.home && dm.home.ev) {
+        aGames++;
+        [['home', m.home], ['away', m.away]].forEach(function (pair) {
+          var side = dm[pair[0]], names = {};
+          (side.start || []).concat(side.subs || []).forEach(function (pl) { names[pl[0]] = pl[1]; });
+          Object.keys(side.ev || {}).forEach(function (no) {
+            side.ev[no].forEach(function (e) { if (e[0] === 'a' && names[no]) add(as, names[no], pair[1]); });
+          });
+        });
+      }
+    });
+    function block(title, unit, list, games) {
+      if (!list.length) return '';
+      function rows(arr) {
+        return arr.map(function (r) {
+          var t = d.teams[r.team];
+          return '<li class="lb-row' + (r.rank === 1 ? ' lb-top' : '') + '"><span class="lb-rank" aria-label="' + r.rank + '위">' + r.rank + '</span>' +
+            KC.badge(t) + '<span class="lb-name">' + esc(r.name) + '<small>' + esc(t ? t.name : r.team) + '</small></span>' +
+            '<b class="lb-n">' + r.n + unit + '</b></li>';
+        }).join('');
+      }
+      // 동점자가 많으면 목록이 길어지므로 앞 LB_SHOW명만 먼저 보이고 나머지는 펼쳐 보게 한다
+      var more = list.length > LB_SHOW + 2 ? list.slice(LB_SHOW) : [];
+      var first = more.length ? list.slice(0, LB_SHOW) : list;
+      return '<h3 class="lb-h">' + title + '</h3><ol class="lb-list">' + rows(first) + '</ol>' +
+        (more.length ? '<details class="lb-more"><summary>나머지 ' + more.length + '명 더 보기</summary><ol class="lb-list">' + rows(more) + '</ol></details>' : '') +
+        '<p class="lb-src">' + title.replace(' 순위', '') + ' 기록이 있는 ' + games + '경기 기준</p>';
+    }
+    var html = block('득점 순위', '골', denseTop(sc), gGames) + block('어시스트 순위', '개', denseTop(as), aGames);
+    return html ? '<section class="lb" aria-label="리그 개인 순위">' + html +
+      '<p class="data-note">같은 기록이면 같은 등수예요(1, 1, 2, 3…). 5등까지 모두 보여 줘요. 득점은 자책골 제외.</p></section>' : '';
+  }
+
   function render() {
     var d = state.data;
     document.querySelectorAll('#st-comps .chip').forEach(function (b) {
@@ -140,7 +207,7 @@
 
     body.innerHTML = hint +
       '<div class="st-head" aria-hidden="true"><span>순위</span><span>팀 · 최근 5경기</span><span>경기</span><span>승점</span><span>득실</span><span>득점</span></div>' +
-      '<ol class="st-list">' + list + '</ol>' + note +
+      '<ol class="st-list">' + list + '</ol>' + note + leadersHtml(d, fin) +
       '<p class="data-note">정렬 기준: 승점 → 득실차 → 다득점 순이에요. 공식 순위와 같은지 보려면 위에서 지난 시즌을 골라 공식 최종 순위와 비교해 보세요.</p>';
   }
 

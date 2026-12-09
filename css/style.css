@@ -613,3 +613,15 @@ html[data-theme="dark"] .ts-table .neg { color: #ff7b72; }
 .news-t { font-size: 16px; font-weight: 700; line-height: 1.35; }
 .news-w { font-size: 13px; color: var(--muted); }
 .news-sub { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+
+/* 리그 득점·어시스트 순위 (순위 탭) */
+.lb-h { font-size: 18px; margin: 24px 0 6px; }
+.lb-list { list-style: none; margin: 0; padding: 0; }
+.lb-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 16px; }
+.lb-rank { min-width: 26px; text-align: center; font-weight: 800; color: var(--muted); }
+.lb-top .lb-rank { color: var(--primary); }
+.lb-name { flex: 1; display: flex; flex-direction: column; word-break: keep-all; font-weight: 700; }
+.lb-name small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.lb-n { font-size: 16px; white-space: nowrap; }
+.lb-src { font-size: 13px; color: var(--muted); margin: 4px 0 0; }
+.lb-more summary { min-height: 44px; display: flex; align-items: center; font-size: 16px; font-weight: 700; color: var(--primary); cursor: pointer; }
