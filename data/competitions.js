@@ -9,6 +9,6 @@ window.DATA.competitions = [
     en: "Premier League",
     type: "league",
     season: "2026-27",
-    files: ["data/epl/teams.js", "data/epl/matches.js", "data/epl/players.js", "data/epl/featured.js", "data/epl/venues.js", "data/epl/kits.js", "data/epl/kit_images.js", "data/epl/careers.js", "data/epl/goals.js", "data/epl/match_details.js", "data/model.js"]
+    files: ["data/epl/teams.js", "data/epl/matches.js", "data/epl/players.js", "data/epl/featured.js", "data/epl/venues.js", "data/epl/kits.js", "data/epl/kit_images.js", "data/epl/careers.js", "data/epl/goals.js", "data/epl/match_details.js", "data/epl/team_links.js", "data/model.js"]
   }
 ];

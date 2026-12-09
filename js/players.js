@@ -1,4 +1,5 @@
-// 선수 탭: 이름 검색(부분 일치 + 2글자 n-gram 유사도), 팀·포지션 필터, 선수 상세
+// 검색 탭: "선수 검색"(이름 부분 일치 + 2글자 n-gram 유사도, 팀·포지션 필터, 선수 상세)과
+// "팀 검색"(팀 이름 검색 → 팀 정보: 순위·감독·홈구장·인스타그램 링크·선수단) 두 가지를 위쪽 버튼으로 바꾼다
 // 선수 데이터는 공개 정보(이름, 팀, 포지션, 국적, 등번호)만 쓴다. 사진·생년월일은 쓰지 않는다.
 (function () {
   'use strict';
@@ -10,7 +11,7 @@
   var PAGE = 30;                 // 한 번에 보여줄 결과 수
   var FUZZY_MIN = 0.7;         // 이 값 이상이면 "비슷한 이름"으로 보여준다
   var SUGGEST_MIN = 0.6;         // 결과가 하나도 없을 때 "혹시 ○○ 선수인가요?"로 제안하는 기준
-  var st = { compId: null, d: null, players: [], q: '', team: '', pos: '', limit: PAGE };
+  var st = { compId: null, d: null, players: [], q: '', team: '', pos: '', limit: PAGE, mode: 'player', tq: '' };
 
   // ---------- 글자 다루기 ----------
   // 영문: 악센트 제거 + 소문자 + 글자·숫자만 (예: "Ødegaard" → "odegaard")
@@ -148,12 +149,23 @@
 
   function shell() {
     root.innerHTML =
-      '<div class="pl-controls">' +
+      '<div class="search-switch" role="group" aria-label="검색 종류">' +
+      '<button type="button" class="sw-btn" data-mode="player">👤 선수 검색</button>' +
+      '<button type="button" class="sw-btn" data-mode="team">🛡️ 팀 검색</button></div>' +
+      '<div id="tm-wrap" hidden><label class="pl-search"><span class="sr-only">팀 이름 검색</span>' +
+      '<input id="tm-q" type="search" inputmode="search" autocomplete="off" placeholder="팀 이름 검색 (예: 토트넘, Spurs, ARS)"></label>' +
+      '<div id="tm-body"></div></div>' +
+      '<div id="pl-wrap"><div class="pl-controls">' +
       '<label class="pl-search"><span class="sr-only">선수 이름 검색</span>' +
       '<input id="pl-q" type="search" inputmode="search" autocomplete="off" placeholder="선수 이름 검색 (예: Salah, 살라)"></label>' +
       '<div class="pl-filter"><label for="pl-team" class="sr-only">팀</label><select id="pl-team"></select></div>' +
       '<div class="comp-chips" id="pl-pos" role="group" aria-label="포지션"></div></div>' +
-      '<div id="pl-body"></div>';
+      '<div id="pl-body"></div></div>';
+    root.querySelector('.search-switch').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-mode]');
+      if (b) setMode(b.dataset.mode);
+    });
+    document.getElementById('tm-q').addEventListener('input', function (e) { st.tq = e.target.value; renderTeams(); });
     document.getElementById('pl-q').addEventListener('input', function (e) {
       st.q = e.target.value; st.limit = PAGE; renderList();
     });
@@ -166,6 +178,109 @@
       st.pos = b.dataset.pos; st.limit = PAGE; markPos(); renderList();
     });
     root.addEventListener('click', onClick);
+  }
+
+  function setMode(mode) {
+    st.mode = mode === 'team' ? 'team' : 'player';
+    root.querySelectorAll('.sw-btn').forEach(function (b) {
+      var on = b.dataset.mode === st.mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    document.getElementById('tm-wrap').hidden = st.mode !== 'team';
+    document.getElementById('pl-wrap').hidden = st.mode !== 'player';
+    if (st.mode === 'team') renderTeams();
+  }
+
+  // ---------- 팀 검색 ----------
+  function currentTeams() {
+    return Object.keys(st.d.teams).map(function (k) { return st.d.teams[k]; }).filter(function (t) { return t.current; });
+  }
+  function rankMap() {
+    var m = {};
+    KC.standingsOf(st.d, st.d.comp.season).forEach(function (r, i) { r.rank = i + 1; m[r.id] = r; });
+    return m;
+  }
+  // 한글 이름(띄어쓰기 무시) 부분 일치, 영문 이름·약칭 부분 일치, 아니면 n-gram 유사도
+  var TEAM_ALIAS = { 'tottenham-hotspur': 'spurs', 'manchester-united': 'man utd manu 맨유', 'manchester-city': 'man city 맨시티',
+    'nottingham-forest': 'forest 노팅엄', 'brighton-and-hove-albion': 'brighton', 'newcastle-united': 'newcastle 뉴캐슬',
+    'wolverhampton-wanderers': 'wolves', 'west-ham-united': 'west ham' };
+  function teamScore(q, t) {
+    var hay = [t.name, t.en || '', t.short || '', TEAM_ALIAS[t.id] || ''].join(' ');
+    var qk = q.replace(/\s+/g, '').toLowerCase();
+    if (hay.replace(/\s+/g, '').toLowerCase().indexOf(qk) >= 0) return 2;
+    var qp = prep(q, /[가-힣]/.test(q)).full, best = 0;
+    [t.name, t.en || '', TEAM_ALIAS[t.id] || ''].forEach(function (h) {
+      h.split(/\s+/).concat([h]).forEach(function (w) { if (w) best = Math.max(best, dice(qp, prep(w, /[가-힣]/.test(q)).full)); });
+    });
+    return best;
+  }
+  function renderTeams() {
+    var body = document.getElementById('tm-body');
+    var ranks = rankMap(), q = st.tq.trim();
+    var list = currentTeams().map(function (t) { return { t: t, s: q ? teamScore(q, t) : 2, r: ranks[t.id] }; })
+      .filter(function (x) { return x.s >= FUZZY_MIN; });
+    // 정확히 맞는 팀이 없을 때는 가장 비슷한 팀과 점수 차이가 작은 팀만 남긴다 (오타 하나에 엉뚱한 팀이 섞이지 않게)
+    var top = Math.max.apply(null, list.map(function (x) { return x.s; }).concat([0]));
+    if (top < 2) list = list.filter(function (x) { return x.s >= top - 0.05; });
+    list = list
+      .sort(function (a, b) { return (b.s >= 2) - (a.s >= 2) || ((a.r ? a.r.rank : 99) - (b.r ? b.r.rank : 99)); });
+    if (!list.length) {
+      body.innerHTML = '<div class="empty"><p><strong>"' + esc(q) + '"에 맞는 팀이 없어요.</strong></p>' +
+        '<p>한글(토트넘)이나 영문(Tottenham), 약칭(TOT)으로 찾아보세요.</p>' +
+        '<button type="button" class="btn btn-ghost" id="tm-reset">전체 팀 보기</button></div>';
+      document.getElementById('tm-reset').addEventListener('click', function () {
+        st.tq = ''; document.getElementById('tm-q').value = ''; renderTeams();
+      });
+      return;
+    }
+    body.innerHTML = '<p class="pl-count">' + (q ? '"' + esc(q) + '" 검색 결과 ' + list.length + '팀' : '이번 시즌 ' + list.length + '팀 · 순위순') + '</p>' +
+      '<ul class="pl-list">' + list.map(function (x) {
+        var t = x.t, r = x.r;
+        return '<li><button type="button" class="player tm-row" data-team-info="' + esc(t.id) + '">' +
+          '<span class="tm-rank">' + (r ? r.rank : '-') + '</span>' + KC.badge(t) +
+          '<span class="pl-main"><strong class="pl-name">' + esc(t.name) + '</strong>' +
+          '<span class="pl-sub">' + esc(t.en || '') + (r ? ' · 승점 ' + r.pts : '') + '</span></span>' +
+          '<span class="tm-go" aria-hidden="true">›</span></button></li>';
+      }).join('') + '</ul>';
+  }
+
+  // ---------- 팀 정보 ----------
+  function openTeamInfo(teamId, trigger) {
+    var t = st.d.teams[teamId];
+    if (!t) return;
+    var r = rankMap()[teamId];
+    var total = currentTeams().length;
+    var link = ((window.DATA[st.compId] || {}).teamLinks || {})[teamId];
+    var venue = KC.venueText(st.compId, teamId);
+    var squad = st.players.filter(function (p) { return p.team === teamId; });
+    var groups = ['GK', 'DF', 'MF', 'FW', '?'].map(function (k) {
+      var ps = squad.filter(function (p) { return (p.pos || '?') === k; })
+        .sort(function (a, b) { return (a.no == null ? 999 : a.no) - (b.no == null ? 999 : b.no) || byName(a, b); });
+      if (!ps.length) return '';
+      return '<h4 class="tm-pos">' + esc(POS[k]) + ' <small>' + ps.length + '명</small></h4><ul class="tm-squad">' + ps.map(function (p) {
+        return '<li><button type="button" class="tm-pl" data-sheet-pid="' + esc(p.id) + '"><span class="tm-no">' + (p.no != null ? p.no : '-') + '</span>' +
+          '<span class="tm-plname">' + esc(p.ko || p.name) + (p.nation ? ' <small>' + esc(p.nation) + '</small>' : '') + '</span></button></li>';
+      }).join('') + '</ul>';
+    }).join('');
+    var rec = r && r.p ? '<dd><strong>' + r.rank + '위</strong> / ' + total + '팀 · 승점 ' + r.pts + '<br><small>' + esc(st.d.comp.season) + ' 시즌 ' + r.p + '경기 ' + r.w + '승 ' + r.d + '무 ' + r.l + '패 · 득실 ' +
+      (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga) + '</small></dd>' : '<dd>아직 끝난 경기가 없어요</dd>';
+    var html =
+      '<div class="tm-head">' + KC.badge(t) + '<div><h2 class="sheet-title">' + esc(t.name) + '</h2>' +
+      (t.en ? '<p class="sheet-when">' + esc(t.en) + '</p>' : '') + '</div></div>' +
+      '<dl class="pl-facts">' +
+      '<dt>순위</dt>' + rec +
+      '<dt>감독</dt><dd>' + (t.manager ? esc(t.manager) : '정보 없음') + '</dd>' +
+      (venue ? '<dt>홈구장</dt><dd>' + esc(venue) + '</dd>' : '') + '</dl>' +
+      (link && link.instagram ? '<a class="btn btn-insta" href="https://www.instagram.com/' + encodeURIComponent(link.instagram) + '/" target="_blank" rel="noopener noreferrer">' +
+        '<span aria-hidden="true">📷</span> 공식 인스타그램 @' + esc(link.instagram) + '</a>' : '') +
+      '<div class="tm-actions"><button type="button" class="btn" data-next-team="' + esc(teamId) + '">다음 경기 보기</button>' +
+      ' <button type="button" class="btn btn-ghost" data-kit-team="' + esc(st.compId + ':' + teamId) + '">유니폼 보기</button></div>' +
+      '<h3 class="sheet-h">선수단 <small>' + squad.length + '명 · 누르면 선수 정보</small></h3>' +
+      (groups || '<p class="goals-none">선수 명단이 아직 없어요.</p>') +
+      (link && link.instagram ? '<p class="goals-src">인스타그램 계정 출처: 위키데이터 (CC0). 링크를 누르면 인스타그램 사이트로 이동해요.</p>' : '') +
+      '<button type="button" class="btn btn-ghost sheet-close" data-close="1">닫기</button>';
+    KC.showSheet(html, trigger, '팀 정보');
   }
 
   function fillFilters() {
@@ -254,8 +369,18 @@
       st.team = ''; st.pos = ''; document.getElementById('pl-team').value = ''; markPos(); renderList(); return;
     }
     var row = e.target.closest('[data-pid]');
-    if (row) openDetail(row.dataset.pid, row);
+    if (row) { openDetail(row.dataset.pid, row); return; }
+    var tr = e.target.closest('[data-team-info]');
+    if (tr) openTeamInfo(tr.dataset.teamInfo, tr);
   }
+  // 시트 안(팀 정보의 선수단, 선수 상세의 "팀 정보" 버튼)에서 서로 오가기
+  document.addEventListener('click', function (e) {
+    if (!st.d || !e.target.closest) return;
+    var sp = e.target.closest('.sheet [data-sheet-pid]');
+    if (sp) { openDetail(sp.dataset.sheetPid, sp); return; }
+    var ti = e.target.closest('.sheet [data-team-info]');
+    if (ti) openTeamInfo(ti.dataset.teamInfo, ti);
+  });
 
   // ---------- 선수 상세 ----------
   function nextMatchOf(teamId) {
@@ -299,6 +424,7 @@
       '<dt>등번호</dt><dd>' + (p.no ? p.no + '번' : '정보 없음') + '</dd></dl>' + careerHtml(p) + nextText +
       (next ? '<button type="button" class="btn sheet-next" data-next-team="' + esc(p.team) + '">이 팀의 다음 경기 보기</button>'
             : '<p class="pl-next">예정된 경기가 아직 없어요.</p>') +
+      ' <button type="button" class="btn btn-ghost" data-team-info="' + esc(p.team) + '">팀 정보 보기</button>' +
       ' <button type="button" class="btn btn-ghost" data-kit-team="' + esc(st.compId + ':' + p.team) + '">이 팀 유니폼 보기</button>' +
       ' <button type="button" class="btn btn-ghost sheet-close" data-close="1">닫기</button>';
     KC.showSheet(html, trigger, '선수 상세');
@@ -335,6 +461,7 @@
       shell();
       fillFilters();
       renderList();
+      setMode(st.mode);
     }).catch(function () {
       root.innerHTML = '<div class="empty"><p>데이터 파일을 불러오지 못했어요.</p></div>';
     });

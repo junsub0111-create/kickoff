@@ -36,6 +36,11 @@
     });
   }
 
+  // 다른 화면(팀 정보)에서도 쓰도록 공개: 한 시즌의 정렬된 순위 줄 [{id, p, w, d, l, gf, ga, pts, form}]
+  KC.standingsOf = function (d, season) {
+    return sortRows(compute(d.all.filter(function (m) { return m.season === season; })), d.teams);
+  };
+
   var FORM = { W: ['승', 'form-w', '승'], D: ['무', 'form-d', '무'], L: ['패', 'form-l', '패'] };
   function formHtml(form) {
     var last = form.slice(-5);
