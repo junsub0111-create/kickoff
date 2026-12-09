@@ -585,3 +585,30 @@ html[data-theme="dark"] .badge.crest img { filter: drop-shadow(0 0 1px rgba(255,
 .tm-no { flex: none; min-width: 26px; height: 26px; border-radius: 13px; display: inline-flex; align-items: center; justify-content: center; background: var(--primary); color: #fff; font-size: 14px; font-weight: 800; }
 .tm-plname { min-width: 0; word-break: keep-all; line-height: 1.25; }
 .tm-plname small { display: block; font-size: 13px; color: var(--muted); }
+
+/* ===== 팀 정보 시트: 탭, 시즌 통계, 시즌 라인업, 뉴스 ===== */
+.tm-tabs .md-tab { font-size: 15px; padding-left: 2px; padding-right: 2px; }
+.ts-table { width: 100%; border-collapse: collapse; font-size: 15px; text-align: center; margin-top: 4px; }
+.ts-table th, .ts-table td { padding: 8px 2px; border-bottom: 1px solid var(--border); }
+.ts-table thead th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.ts-table tbody th { text-align: left; font-weight: 800; padding-left: 4px; }
+.ts-table td:last-child { font-weight: 800; }
+.ts-table .pos { color: var(--primary); font-weight: 700; } .ts-table .neg { color: #d1242f; font-weight: 700; }
+html[data-theme="dark"] .ts-table .neg { color: #ff7b72; }
+.ts-cards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ts-cards li { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.ts-cards b { font-size: 20px; }
+.ts-cards span { font-size: 13px; color: var(--muted); text-align: center; }
+.ts-scorers { margin: 0; padding: 0; list-style: none; counter-reset: sc; }
+.ts-scorers li { counter-increment: sc; display: flex; align-items: center; gap: 8px; min-height: 40px; border-bottom: 1px solid var(--border); font-size: 16px; }
+.ts-scorers li::before { content: counter(sc); min-width: 22px; text-align: center; font-weight: 800; color: var(--muted); }
+.ts-scorers li span { flex: 1; word-break: keep-all; }
+.xi-head { margin: 4px 0 8px; font-size: 16px; }
+.xi-head small { color: var(--muted); }
+.xi-pitch { aspect-ratio: 3 / 3.3; }
+.lu-cnt { position: absolute; top: -4px; left: calc(50% + 10px); min-width: 18px; padding: 0 4px; border-radius: 9px; background: #fff; color: #1c2430; font-size: 11px; font-weight: 800; line-height: 1.5; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.45); }
+.news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.news-item { display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); color: var(--text); text-decoration: none; }
+.news-item:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.news-t { font-size: 16px; font-weight: 700; line-height: 1.35; }
+.news-w { font-size: 13px; color: var(--muted); }

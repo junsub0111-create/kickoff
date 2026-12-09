@@ -407,6 +407,7 @@
       }).join('');
   }
 
+  KC.bindTabs = function (root) { bindTabs(root); };   // 팀 정보 시트에서도 같은 탭 동작을 쓴다
   function bindTabs(root) {
     var bar = root.querySelector('.md-tabs');
     if (!bar) return;

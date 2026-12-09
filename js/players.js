@@ -265,9 +265,7 @@
     }).join('');
     var rec = r && r.p ? '<dd><strong>' + r.rank + '위</strong> / ' + total + '팀 · 승점 ' + r.pts + '<br><small>' + esc(st.d.comp.season) + ' 시즌 ' + r.p + '경기 ' + r.w + '승 ' + r.d + '무 ' + r.l + '패 · 득실 ' +
       (r.gf - r.ga > 0 ? '+' : '') + (r.gf - r.ga) + '</small></dd>' : '<dd>아직 끝난 경기가 없어요</dd>';
-    var html =
-      '<div class="tm-head">' + KC.badge(t) + '<div><h2 class="sheet-title">' + esc(t.name) + '</h2>' +
-      (t.en ? '<p class="sheet-when">' + esc(t.en) + '</p>' : '') + '</div></div>' +
+    var info =
       '<dl class="pl-facts">' +
       '<dt>순위</dt>' + rec +
       '<dt>감독</dt><dd>' + (t.manager ? esc(t.manager) : '정보 없음') + '</dd>' +
@@ -277,10 +275,183 @@
       '<div class="tm-actions"><button type="button" class="btn" data-next-team="' + esc(teamId) + '">다음 경기 보기</button>' +
       ' <button type="button" class="btn btn-ghost" data-kit-team="' + esc(st.compId + ':' + teamId) + '">유니폼 보기</button></div>' +
       '<h3 class="sheet-h">선수단 <small>' + squad.length + '명 · 누르면 선수 정보</small></h3>' +
-      (groups || '<p class="goals-none">선수 명단이 아직 없어요.</p>') +
-      (link && link.instagram ? '<p class="goals-src">인스타그램 계정 출처: 위키데이터 (CC0). 링크를 누르면 인스타그램 사이트로 이동해요.</p>' : '') +
+      (groups || '<p class="goals-none">선수 명단이 아직 없어요.</p>');
+    // 사용자 결정(2026-12-09): 인스타그램 출처 안내는 시트에서 숨긴다(앱 하단·README에는 남김)
+    var tabs = [['info', '정보', info], ['stats', '시즌 통계', seasonStatsHtml(teamId)], ['xi', '라인업', seasonXiHtml(teamId, t)], ['news', '뉴스', newsHtml(teamId)]];
+    var html =
+      '<div class="tm-head">' + KC.badge(t) + '<div><h2 class="sheet-title">' + esc(t.name) + '</h2>' +
+      (t.en ? '<p class="sheet-when">' + esc(t.en) + '</p>' : '') + '</div></div>' +
+      '<div class="md-tabs tm-tabs" role="tablist" aria-label="팀 정보">' + tabs.map(function (x, i) {
+        return '<button type="button" role="tab" class="md-tab' + (i ? '' : ' on') + '" id="tmt-' + x[0] + '" aria-controls="tmp-' + x[0] +
+          '" aria-selected="' + (i ? 'false' : 'true') + '">' + x[1] + '</button>';
+      }).join('') + '</div>' +
+      tabs.map(function (x, i) {
+        return '<div class="md-panel" role="tabpanel" id="tmp-' + x[0] + '" aria-labelledby="tmt-' + x[0] + '"' + (i ? ' hidden' : '') + '>' + x[2] + '</div>';
+      }).join('') +
       '<button type="button" class="btn btn-ghost sheet-close" data-close="1">닫기</button>';
     KC.showSheet(html, trigger, '팀 정보');
+    var body = document.querySelector('.sheet-body');
+    if (body && KC.bindTabs) KC.bindTabs(body);
+  }
+
+  // ---------- 팀 시즌 통계: 전체·홈·원정 성적, 득점 순위, 평균 점유율, 무실점 ----------
+  function seasonMatchesOf(teamId) {
+    var season = st.d.comp.season;
+    return st.d.all.filter(function (m) {
+      return m.season === season && (m.home === teamId || m.away === teamId) && m.status === 'finished' && m.score;
+    }).sort(function (a, b) { return a.utc < b.utc ? -1 : 1; });
+  }
+  function seasonStatsHtml(teamId) {
+    var ms = seasonMatchesOf(teamId);
+    if (!ms.length) return '<p class="goals-none">이번 시즌 끝난 경기가 아직 없어요.</p>';
+    function blank() { return { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, cs: 0 }; }
+    var rec = { all: blank(), home: blank(), away: blank() };
+    var det = (window.DATA[st.compId] || {}).details || {};
+    var goals = (window.DATA[st.compId] || {}).goals || {};
+    var poss = [], scorers = {};
+    ms.forEach(function (m) {
+      var home = m.home === teamId, f = home ? m.score[0] : m.score[1], a = home ? m.score[1] : m.score[0];
+      [rec.all, home ? rec.home : rec.away].forEach(function (r) {
+        r.p++; r.gf += f; r.ga += a;
+        if (f > a) r.w++; else if (f < a) r.l++; else r.d++;
+        if (a === 0) r.cs++;
+      });
+      var d = det[m.id];
+      if (d && d.stats) d.stats.forEach(function (x) { if (/점유율/.test(x[0])) poss.push(home ? +x[1] : +x[2]); });
+      (goals[m.id] || []).forEach(function (g) {
+        if (g.s !== (home ? 0 : 1) || g.k === 'og') return;   // 자책골은 상대 선수라 득점 순위에서 뺀다
+        var k = g.ko || g.n;
+        scorers[k] = (scorers[k] || 0) + 1;
+      });
+    });
+    function row(label, r) {
+      var gd = r.gf - r.ga;
+      return '<tr><th scope="row">' + label + '</th><td>' + r.p + '</td><td>' + r.w + '</td><td>' + r.d + '</td><td>' + r.l + '</td>' +
+        '<td>' + r.gf + ':' + r.ga + '</td><td class="' + (gd > 0 ? 'pos' : gd < 0 ? 'neg' : '') + '">' + (gd > 0 ? '+' : '') + gd + '</td><td>' + (r.w * 3 + r.d) + '</td></tr>';
+    }
+    function pct(r) { return r.p ? Math.round(r.w * 100 / r.p) : 0; }
+    var top = Object.keys(scorers).map(function (k) { return [k, scorers[k]]; })
+      .sort(function (x, y) { return y[1] - x[1] || (x[0] < y[0] ? -1 : 1); }).slice(0, 5);
+    var avgPoss = poss.length ? Math.round(poss.reduce(function (x, y) { return x + y; }, 0) / poss.length) : null;
+    return '<table class="ts-table"><caption class="sr-only">' + esc(st.d.comp.season) + ' 시즌 성적</caption>' +
+      '<thead><tr><th scope="col"></th><th scope="col">경기</th><th scope="col">승</th><th scope="col">무</th><th scope="col">패</th>' +
+      '<th scope="col">득:실</th><th scope="col">득실</th><th scope="col">승점</th></tr></thead><tbody>' +
+      row('전체', rec.all) + row('홈', rec.home) + row('원정', rec.away) + '</tbody></table>' +
+      '<ul class="ts-cards">' +
+      '<li><b>' + pct(rec.home) + '%</b><span>홈 승률</span></li>' +
+      '<li><b>' + pct(rec.away) + '%</b><span>원정 승률</span></li>' +
+      '<li><b>' + (rec.all.gf / rec.all.p).toFixed(1) + '</b><span>경기당 득점</span></li>' +
+      '<li><b>' + (rec.all.ga / rec.all.p).toFixed(1) + '</b><span>경기당 실점</span></li>' +
+      '<li><b>' + rec.all.cs + '</b><span>무실점 경기</span></li>' +
+      (avgPoss != null ? '<li><b>' + avgPoss + '%</b><span>평균 점유율</span></li>' : '') + '</ul>' +
+      (top.length ? '<h3 class="sheet-h">팀 득점 순위</h3><ol class="ts-scorers">' + top.map(function (x) {
+        return '<li><span>' + esc(x[0]) + '</span><b>' + x[1] + '골</b></li>';
+      }).join('') + '</ol>' : '') +
+      '<p class="goals-src">' + esc(st.d.comp.season) + ' 시즌 끝난 ' + rec.all.p + '경기 기준. 득점 순위는 기록이 있는 경기만 세요(자책골 제외).</p>';
+  }
+
+  // ---------- 시즌 라인업: 가장 많이 쓴 포메이션에서 자리별로 가장 많이 선발로 나온 선수 ----------
+  function seasonXiHtml(teamId, team) {
+    var det = (window.DATA[st.compId] || {}).details || {};
+    var sides = [];
+    seasonMatchesOf(teamId).forEach(function (m) {
+      var d = det[m.id];
+      var side = d && (m.home === teamId ? d.home : d.away);
+      if (side && side.start && side.start.length === 11) sides.push(side);
+    });
+    if (!sides.length) return '<p class="goals-none">라인업 기록이 있는 경기가 아직 없어요.</p>';
+    var starts = {}, names = {}, forms = {};
+    sides.forEach(function (s) {
+      forms[s.formation] = (forms[s.formation] || 0) + 1;
+      s.start.forEach(function (p) { starts[p[0]] = (starts[p[0]] || 0) + 1; names[p[0]] = p[1] || names[p[0]]; });
+    });
+    var form = Object.keys(forms).sort(function (a, b) { return forms[b] - forms[a]; })[0];
+    var nums = form.split('-').map(Number);
+    if (nums.reduce(function (x, y) { return x + y; }, 0) !== 10) return '<p class="goals-none">포메이션 정보를 읽지 못했어요.</p>';
+    // 경기마다 줄별 등번호 [[GK], [수비…], …]
+    var games = sides.filter(function (s) { return s.formation === form; }).map(function (s) {
+      var i = 0;
+      return [1].concat(nums).map(function (n) { var row = s.start.slice(i, i + n).map(function (p) { return p[0]; }); i += n; return row; });
+    });
+    // 출처 페이지는 경기에 따라 좌우 순서가 뒤바뀌어 있다(왼쪽 수비수가 처음/끝).
+    // 선수별 평균 가로 위치와 더 잘 맞는 쪽으로 경기마다 뒤집어 맞춘다 (몇 번 반복하면 자리 잡는다)
+    function xOf(row, k, f) { var n = row.length; return n < 2 ? 0.5 : (f ? n - 1 - k : k) / (n - 1); }
+    // 처음에는 가장 최근 경기(경기 상세 라인업과 같은 순서: 왼쪽부터)를 기준으로 겹치는 선수 위치를 비교해 정한다
+    var ref = {}, lastG = games[games.length - 1] || [];
+    lastG.forEach(function (row) { row.forEach(function (no, k) { ref[no] = xOf(row, k, false); }); });
+    var flip = games.map(function (g) {
+      var keep = 0, turn = 0;
+      g.forEach(function (row) { row.forEach(function (no, k) {
+        if (ref[no] == null) return;
+        keep += Math.abs(ref[no] - xOf(row, k, false)); turn += Math.abs(ref[no] - xOf(row, k, true)); }); });
+      return turn < keep;
+    });
+    for (var it = 0; it < 4; it++) {
+      var sum = {}, cnt = {};
+      games.forEach(function (g, gi) { g.forEach(function (row) { row.forEach(function (no, k) {
+        sum[no] = (sum[no] || 0) + xOf(row, k, flip[gi]); cnt[no] = (cnt[no] || 0) + 1; }); }); });
+      games.forEach(function (g, gi) {
+        var keep = 0, turn = 0;
+        g.forEach(function (row) { row.forEach(function (no, k) {
+          var avg = sum[no] / cnt[no];
+          keep += Math.abs(avg - xOf(row, k, false)); turn += Math.abs(avg - xOf(row, k, true)); }); });
+        flip[gi] = turn < keep;
+      });
+    }
+    // 전체 방향은 가장 최근 경기(경기 상세 라인업과 같은 순서: 왼쪽부터)에 맞춘다
+    if (flip.length && flip[flip.length - 1]) flip = flip.map(function (f) { return !f; });
+    // 자리(줄, 순서)마다 등번호별 선발 횟수
+    var slot = {};
+    games.forEach(function (g, gi) {
+      g.forEach(function (row, r) {
+        row.forEach(function (no, k) {
+          var key = r + ':' + (flip[gi] ? row.length - 1 - k : k);
+          slot[key] = slot[key] || {};
+          slot[key][no] = (slot[key][no] || 0) + 1;
+        });
+      });
+    });
+    // 횟수가 많은 (자리, 선수) 짝부터 채운다. 한 선수는 한 자리만
+    var pairs = [];
+    Object.keys(slot).forEach(function (key) { Object.keys(slot[key]).forEach(function (no) { pairs.push([key, +no, slot[key][no]]); }); });
+    pairs.sort(function (a, b) { return b[2] - a[2] || (starts[b[1]] || 0) - (starts[a[1]] || 0); });
+    var pick = {}, used = {};
+    pairs.forEach(function (x) { if (!pick[x[0]] && !used[x[1]]) { pick[x[0]] = x[1]; used[x[1]] = 1; } });
+    var rows = [1].concat(nums), html = '';
+    rows.forEach(function (n, r) {
+      var top = 90 - r * (80 / (rows.length - 1));     // 골키퍼가 맨 아래
+      for (var k = 0; k < n; k++) {
+        var no = pick[r + ':' + k];
+        if (no == null) continue;
+        var nm = names[no] || String(no);
+        // 성만 보여 주되 "반 더 벤", "반 헤케"처럼 성 앞 접두어(반·판·더·데·디·드)는 같이 둔다
+        var w = nm.split(' '), cut = w.length - 1;
+        for (var j = 1; j < w.length - 1; j++) { if (/^(반|판|더|데|디|드)$/.test(w[j])) { cut = j; break; } }
+        w = [w.slice(cut).join(' ')];
+        html += '<div class="lu-p home" style="top:' + top + '%;left:' + ((k + 1) * 100 / (n + 1)) + '%">' +
+          '<span class="lu-no">' + no + '</span><span class="lu-nm">' + esc(w[w.length - 1]) + '</span>' +
+          '<span class="lu-cnt" title="시즌 선발 ' + (starts[no] || 0) + '경기">' + (starts[no] || 0) + '</span></div>';
+      }
+    });
+    var list = Object.keys(starts).map(Number).sort(function (a, b) { return starts[b] - starts[a]; }).slice(0, 11);
+    return '<p class="xi-head"><strong>' + esc(form) + '</strong> · ' + forms[form] + '경기 사용 <small>(라인업 기록 ' + sides.length + '경기)</small></p>' +
+      '<div class="lu-pitch xi-pitch" role="img" aria-label="' + esc(team.name + ' 시즌 대표 라인업 ' + form) + '">' +
+      '<div class="lu-line mid"></div><div class="lu-circle"></div><div class="lu-box bottom"></div>' + html + '</div>' +
+      '<p class="goals-src">자리마다 이번 시즌 그 자리에 가장 많이 선발로 나온 선수예요. 오른쪽 위 숫자는 시즌 선발 경기 수.</p>' +
+      '<h3 class="sheet-h">선발 출전이 많은 선수</h3><ol class="ts-scorers">' + list.map(function (no) {
+        return '<li><span>' + no + ' ' + esc(names[no] || '') + '</span><b>' + starts[no] + '경기</b></li>';
+      }).join('') + '</ol>';
+  }
+
+  // ---------- 팀 뉴스: BBC Sport 팀 RSS를 자동 갱신 때 받아 둔 제목·링크 (앱은 불러오지 않고 링크만) ----------
+  function newsHtml(teamId) {
+    var list = (((window.DATA[st.compId] || {}).news) || {})[teamId] || [];
+    if (!list.length) return '<p class="goals-none">이 팀의 뉴스가 아직 없어요.</p>';
+    return '<ul class="news-list">' + list.map(function (n) {
+      var when = n.utc ? KC.longLabel(KC.dateKey(Date.parse(n.utc))) + ' ' + KC.timeText(n.utc) : '';
+      return '<li><a class="news-item" href="' + esc(n.u) + '" target="_blank" rel="noopener noreferrer">' +
+        '<span class="news-t" lang="en">' + esc(n.t) + '</span><span class="news-w">' + esc(when) + ' · BBC Sport ↗</span></a></li>';
+    }).join('') + '</ul><p class="goals-src">뉴스 출처: BBC Sport (영어 기사). 제목을 누르면 기사 페이지로 이동해요.</p>';
   }
 
   function fillFilters() {
