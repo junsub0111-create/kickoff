@@ -373,39 +373,13 @@
       var i = 0;
       return [1].concat(nums).map(function (n) { var row = s.start.slice(i, i + n).map(function (p) { return p[0]; }); i += n; return row; });
     });
-    // 출처 페이지는 경기에 따라 좌우 순서가 뒤바뀌어 있다(왼쪽 수비수가 처음/끝).
-    // 선수별 평균 가로 위치와 더 잘 맞는 쪽으로 경기마다 뒤집어 맞춘다 (몇 번 반복하면 자리 잡는다)
-    function xOf(row, k, f) { var n = row.length; return n < 2 ? 0.5 : (f ? n - 1 - k : k) / (n - 1); }
-    // 처음에는 가장 최근 경기(경기 상세 라인업과 같은 순서: 왼쪽부터)를 기준으로 겹치는 선수 위치를 비교해 정한다
-    var ref = {}, lastG = games[games.length - 1] || [];
-    lastG.forEach(function (row) { row.forEach(function (no, k) { ref[no] = xOf(row, k, false); }); });
-    var flip = games.map(function (g) {
-      var keep = 0, turn = 0;
-      g.forEach(function (row) { row.forEach(function (no, k) {
-        if (ref[no] == null) return;
-        keep += Math.abs(ref[no] - xOf(row, k, false)); turn += Math.abs(ref[no] - xOf(row, k, true)); }); });
-      return turn < keep;
-    });
-    for (var it = 0; it < 4; it++) {
-      var sum = {}, cnt = {};
-      games.forEach(function (g, gi) { g.forEach(function (row) { row.forEach(function (no, k) {
-        sum[no] = (sum[no] || 0) + xOf(row, k, flip[gi]); cnt[no] = (cnt[no] || 0) + 1; }); }); });
-      games.forEach(function (g, gi) {
-        var keep = 0, turn = 0;
-        g.forEach(function (row) { row.forEach(function (no, k) {
-          var avg = sum[no] / cnt[no];
-          keep += Math.abs(avg - xOf(row, k, false)); turn += Math.abs(avg - xOf(row, k, true)); }); });
-        flip[gi] = turn < keep;
-      });
-    }
-    // 전체 방향은 가장 최근 경기(경기 상세 라인업과 같은 순서: 왼쪽부터)에 맞춘다
-    if (flip.length && flip[flip.length - 1]) flip = flip.map(function (f) { return !f; });
+    // 줄 순서(왼쪽→오른쪽)는 수집할 때 tools/fetch_match_details.py의 fix_orientation이 경기마다 맞춰 둔다
     // 자리(줄, 순서)마다 등번호별 선발 횟수
     var slot = {};
-    games.forEach(function (g, gi) {
+    games.forEach(function (g) {
       g.forEach(function (row, r) {
         row.forEach(function (no, k) {
-          var key = r + ':' + (flip[gi] ? row.length - 1 - k : k);
+          var key = r + ':' + k;
           slot[key] = slot[key] || {};
           slot[key][no] = (slot[key][no] || 0) + 1;
         });

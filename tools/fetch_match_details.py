@@ -246,6 +246,58 @@ def attach_events(sides, events):
                 sides[side]["ev"].setdefault(str(a[0]), []).append(["a", mnt])
 
 
+def rows_of(side):
+    """선발 목록을 포메이션 줄로 나눈 (시작 위치, 길이) 목록. 포메이션이 안 맞으면 None"""
+    try:
+        nums = [int(x) for x in side.get("formation", "").split("-") if x]
+    except ValueError:
+        return None
+    if sum(nums) != len(side.get("start", [])) - 1:
+        return None
+    out, i = [(0, 1)], 1
+    for n in nums:
+        out.append((i, n))
+        i += n
+    return out
+
+
+SWITCH_UTC = "2026-10-28"   # 출처 페이지가 줄 순서를 바꾼 때 (이 전 경기는 오른쪽→왼쪽으로 적혀 있음)
+
+
+def fix_orientation(details, matches, players):
+    """출처 페이지는 2026-27 시즌 10월 25일 경기까지 줄마다 오른쪽→왼쪽, 10월 31일 경기부터 왼쪽→오른쪽으로 적었다.
+    경기마다 측면 선수(우리 선수단 세부 포지션이 LB·LWB·LM·LW 또는 RB·RWB·RM·RW 한쪽뿐인 선수)가 맞는 쪽에 있는지 세어
+    거꾸로가 많으면 두 팀 줄 순서를 모두 뒤집는다. 세어 볼 선수가 없으면 날짜로 정한다.
+    맞춘 경기에는 "ord": "lr"을 적어 다시 돌려도 또 뒤집지 않는다. 뒤집은 경기 수를 돌려준다."""
+    by_id = {m["id"]: m for m in matches}
+    side_of = {}
+    for p in players:
+        t = " ".join(p.get("positions") or [])
+        left, right = bool(re.search(r"L(B|WB|M|W)", t)), bool(re.search(r"R(B|WB|M|W)", t))
+        if left != right:
+            side_of[(p["teamId"], p.get("no"))] = 0 if left else 1
+    flipped = 0
+    for mid, v in details.items():
+        if v.get("ord") == "lr" or mid not in by_id:
+            continue
+        vote, rows = 0, {}
+        for s in ("home", "away"):
+            rows[s] = rows_of(v[s]) or []
+            for a, n in rows[s]:
+                for k in range(n):
+                    sd = side_of.get((by_id[mid][s], v[s]["start"][a + k][0]))
+                    if sd is None or n < 2 or 2 * k == n - 1:
+                        continue
+                    vote += 1 if (2 * k < n - 1) == (sd == 0) else -1
+        if vote < 0 or (vote == 0 and by_id[mid]["utc"] < SWITCH_UTC):
+            for s in ("home", "away"):
+                for a, n in rows[s]:
+                    v[s]["start"][a:a + n] = v[s]["start"][a:a + n][::-1]
+            flipped += 1
+        v["ord"] = "lr"
+    return flipped
+
+
 def main():
     redo = "--all" in sys.argv
     teams = {t["id"]: t for t in load_js(EPL / "teams.js", "window.DATA.epl.teams")}
@@ -255,6 +307,7 @@ def main():
         old = load_js(OUT, "window.DATA.epl.details") if OUT.exists() else {}
     except (ValueError, AttributeError):
         old = {}  # 손으로 적던 시절의 파일(주석 포함)은 JSON이 아니라서 새로 만든다
+    old_snap = json.dumps(old, sort_keys=True, ensure_ascii=False)   # 아래에서 old 안의 목록을 고치므로 미리 떠 둔다
 
     def korean(team, no, shown):
         """같은 팀·같은 등번호이고 이름 단어가 하나라도 겹치면(성, 또는 "Gabriel"처럼 한 단어 이름) 한글 이름,
@@ -329,6 +382,7 @@ def main():
 
     merged = dict(old)
     merged.update(found)
+    print("좌우 순서를 뒤집어 맞춘 경기 %d개" % fix_orientation(merged, matches, players))
     if "--remap" in sys.argv:
         old = {}  # 이름을 고쳤으니 항상 새로 쓴다
     print("이번에 받은 경기 %d개, 전체 %d개" % (len(found), len(merged)))
@@ -338,7 +392,7 @@ def main():
             print("  -", s)
     if failed:
         print("페이지를 못 받은 경기 %d개: %s" % (len(failed), failed[:10]))
-    if merged == old:
+    if json.dumps(merged, sort_keys=True, ensure_ascii=False) == old_snap:
         print("바뀐 게 없어서 파일을 쓰지 않았어요.")
         return
     body = ",\n".join('  "%s": %s' % (k, json.dumps(v, ensure_ascii=False, separators=(",", ":"))) for k, v in sorted(merged.items()))
@@ -347,6 +401,7 @@ def main():
         "// 출처: dave.sport 프리미어리그 매치 센터 (경기별 공개 페이지). 점수가 우리 데이터와 같은 경기만 담았어요.\n"
         "// 형식: 경기 id → {src, home/away: {formation, start: [[등번호, 이름]...] (골키퍼→수비→미드→공격, 줄마다 왼쪽→오른쪽),\n"
         "//        (선발 3번째 칸 = 교체돼 나간 분), subs: [[등번호, 이름, 들어온 분, 나간 선발 등번호 또는 후보 등번호 목록]...],\n"
+        "//        ord: \"lr\" = 줄 순서를 왼쪽→오른쪽으로 맞춤(fix_orientation),\n"
         "//        ev: {등번호: [[g 골|pg 페널티 골|og 자책골|a 어시스트|y 경고|r 퇴장, 분]...]}}, stats: [[항목, 홈, 원정]...]}\n"
         "// 이름은 우리 선수단과 등번호·성이 맞으면 한글, 아니면 페이지 표기. 빈 이름(\"\")이면 앱이 등번호로 찾아요.\n"
         "window.DATA = window.DATA || {};\nwindow.DATA.epl = window.DATA.epl || {};\n"
