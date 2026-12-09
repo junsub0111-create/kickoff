@@ -294,7 +294,7 @@
     if (body && KC.bindTabs) KC.bindTabs(body);
   }
 
-  // ---------- 팀 시즌 통계: 전체·홈·원정 성적, 득점 순위, 평균 점유율, 무실점 ----------
+  // ---------- 팀 시즌 통계: 전체·홈·원정 성적, 득점·어시스트 순위, 평균 점유율, 무실점 ----------
   function seasonMatchesOf(teamId) {
     var season = st.d.comp.season;
     return st.d.all.filter(function (m) {
@@ -308,7 +308,7 @@
     var rec = { all: blank(), home: blank(), away: blank() };
     var det = (window.DATA[st.compId] || {}).details || {};
     var goals = (window.DATA[st.compId] || {}).goals || {};
-    var poss = [], scorers = {};
+    var poss = [], scorers = {}, assists = {}, astGames = 0;
     ms.forEach(function (m) {
       var home = m.home === teamId, f = home ? m.score[0] : m.score[1], a = home ? m.score[1] : m.score[0];
       [rec.all, home ? rec.home : rec.away].forEach(function (r) {
@@ -318,6 +318,19 @@
       });
       var d = det[m.id];
       if (d && d.stats) d.stats.forEach(function (x) { if (/점유율/.test(x[0])) poss.push(home ? +x[1] : +x[2]); });
+      // 어시스트: 경기 상세(라인업)의 이벤트 기록에서 우리 팀 선수의 'a'를 센다
+      var side = d && d[home ? 'home' : 'away'];
+      if (side && side.ev) {
+        astGames++;
+        var names = {};
+        (side.start || []).concat(side.subs || []).forEach(function (pl) { names[pl[0]] = pl[1]; });
+        Object.keys(side.ev).forEach(function (no) {
+          side.ev[no].forEach(function (e) {
+            if (e[0] !== 'a' || !names[no]) return;
+            assists[names[no]] = (assists[names[no]] || 0) + 1;
+          });
+        });
+      }
       (goals[m.id] || []).forEach(function (g) {
         if (g.s !== (home ? 0 : 1) || g.k === 'og') return;   // 자책골은 상대 선수라 득점 순위에서 뺀다
         var k = g.ko || g.n;
@@ -330,8 +343,11 @@
         '<td>' + r.gf + ':' + r.ga + '</td><td class="' + (gd > 0 ? 'pos' : gd < 0 ? 'neg' : '') + '">' + (gd > 0 ? '+' : '') + gd + '</td><td>' + (r.w * 3 + r.d) + '</td></tr>';
     }
     function pct(r) { return r.p ? Math.round(r.w * 100 / r.p) : 0; }
-    var top = Object.keys(scorers).map(function (k) { return [k, scorers[k]]; })
-      .sort(function (x, y) { return y[1] - x[1] || (x[0] < y[0] ? -1 : 1); }).slice(0, 5);
+    function top5(o) {
+      return Object.keys(o).map(function (k) { return [k, o[k]]; })
+        .sort(function (x, y) { return y[1] - x[1] || (x[0] < y[0] ? -1 : 1); }).slice(0, 5);
+    }
+    var top = top5(scorers), topA = top5(assists);
     var avgPoss = poss.length ? Math.round(poss.reduce(function (x, y) { return x + y; }, 0) / poss.length) : null;
     return '<table class="ts-table"><caption class="sr-only">' + esc(st.d.comp.season) + ' 시즌 성적</caption>' +
       '<thead><tr><th scope="col"></th><th scope="col">경기</th><th scope="col">승</th><th scope="col">무</th><th scope="col">패</th>' +
@@ -347,7 +363,11 @@
       (top.length ? '<h3 class="sheet-h">팀 득점 순위</h3><ol class="ts-scorers">' + top.map(function (x) {
         return '<li><span>' + esc(x[0]) + '</span><b>' + x[1] + '골</b></li>';
       }).join('') + '</ol>' : '') +
-      '<p class="goals-src">' + esc(st.d.comp.season) + ' 시즌 끝난 ' + rec.all.p + '경기 기준. 득점 순위는 기록이 있는 경기만 세요(자책골 제외).</p>';
+      (topA.length ? '<h3 class="sheet-h">팀 어시스트 순위</h3><ol class="ts-scorers">' + topA.map(function (x) {
+        return '<li><span>' + esc(x[0]) + '</span><b>' + x[1] + '개</b></li>';
+      }).join('') + '</ol>' : '') +
+      '<p class="goals-src">' + esc(st.d.comp.season) + ' 시즌 끝난 ' + rec.all.p + '경기 기준. 득점 순위는 기록이 있는 경기만 세요(자책골 제외). ' +
+      '어시스트 순위는 라인업 기록이 있는 ' + astGames + '경기에서 세요.</p>';
   }
 
   // ---------- 시즌 라인업: 가장 많이 쓴 포메이션에서 자리별로 가장 많이 선발로 나온 선수 ----------
